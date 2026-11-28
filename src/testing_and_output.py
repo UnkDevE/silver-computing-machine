@@ -217,7 +217,6 @@ def spline_features(dataset, bspline, test=False):
         for feature, spline_out in class_outs:
             # inverse the spline function using point matrix as
             # a masked transform
-            from src.training import pointmatrix
             # remove last from stack as has changed shape
             if len(spline_out) != 1:
                 spline_out = np.stack(spline_out[:-1])
@@ -239,8 +238,8 @@ def spline_features(dataset, bspline, test=False):
 
             out_pMxs = []
             # work on CPU for this one
-            for [xout] in out_loader:
-                out_pMxs = pointmatrix(
+            for [xout] in out_loader[1:]:
+                out_pMxs = tr.pointmatrix(
                         uk_cpu,
                         xout,
                         coef_cpu, device='cpu').numpy()
@@ -277,6 +276,18 @@ def spline_features(dataset, bspline, test=False):
             json.dump(tests, f, indent=4, cls=numpyencoder)
 
     return kmeans, tests
+
+
+def to_kmeans_sample(sample, feature, no_classes, bspline):
+    uk_cpu = bspline['gpu'].uniq_knots.clone().detach().cpu()
+    coef_cpu = bspline['gpu'].coeffs.clone().detach().cpu()
+    out_pMxs = tr.pointmatrix(
+                        uk_cpu,
+                        torch.Tensor(sample),
+                        coef_cpu, device='cpu').numpy()
+
+    x = out_pMxs.reshape(-1, *out_pMxs.shape[-2:])
+    return x, np.eye(no_classes)[feature]
 
 
 def model_create_equation(model, names, dataset, in_shape, test_rounds,
@@ -344,10 +355,13 @@ def model_create_equation(model, names, dataset, in_shape, test_rounds,
                 print("FEATURES NO: {}".format(len(class_out)))
                 ft_label = int(input("ENTER NTH LABEL WEIGHT EDIT: "))
                 spline_out = class_out[ft_label][1][0].numpy()
+                spline_out = spline_out.reshape(-1, *spline_out.shape[-2:])
+                sample = to_kmeans_sample(spline_out,
+                                          class_out[ft_label][0],
+                                          len(dataset_train[0][1]), bspline)
                 breakpoint()
-                spline_out = spline_out.reshape(-1, spline_out.shape[-2:])
-                breakpoint()
-                ft_cluster = pred.predict(spline_out)
+
+                ft_cluster = pred.predict(sample[0])
                 redist = float(input("REDISTRIBUTION WEIGHT FLOAT: "))
                 bspline.coeffs = ft_cluster[bspline.coeffs] * redist
         else:
