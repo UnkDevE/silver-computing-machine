@@ -27,6 +27,7 @@ from scipy import stats
 
 import src.cech_algorithm as ca
 import src.model_extractor as me
+import src.meterns as mt
 import src.training as tr
 from src.training import BATCH_SIZE
 
@@ -279,15 +280,18 @@ def spline_features(dataset, bspline, test=False):
 
 
 def to_kmeans_sample(sample, feature, no_classes, bspline):
-    uk_cpu = bspline['gpu'].uniq_knots.clone().detach().cpu()
-    coef_cpu = bspline['gpu'].coeffs.clone().detach().cpu()
+    uk_cpu = bspline['gpu'].uniq_knots
+    coef_cpu = bspline['gpu'].coeffs
+    sample = torch.Tensor(sample).to(ca.TORCH_DEVICE)
     out_pMxs = tr.pointmatrix(
-                        uk_cpu,
-                        torch.Tensor(sample),
-                        coef_cpu, device='cpu').numpy()
+                    uk_cpu,
+                    sample,
+                    coef_cpu)
 
     x = out_pMxs.reshape(-1, *out_pMxs.shape[-2:])
-    return x, np.eye(no_classes)[feature]
+    merten_x = mt.HDRMaskTransform()(x).cpu().numpy()
+
+    return merten_x, np.eye(no_classes)[feature]
 
 
 def model_create_equation(model, names, dataset, in_shape, test_rounds,
@@ -355,13 +359,12 @@ def model_create_equation(model, names, dataset, in_shape, test_rounds,
                 print("FEATURES NO: {}".format(len(class_out)))
                 ft_label = int(input("ENTER NTH LABEL WEIGHT EDIT: "))
                 spline_out = class_out[ft_label][1][0].numpy()
-                spline_out = spline_out.reshape(-1, *spline_out.shape[-2:])
                 sample = to_kmeans_sample(spline_out,
                                           class_out[ft_label][0],
                                           len(dataset_train[0][1]), bspline)
                 breakpoint()
 
-                ft_cluster = pred.predict(sample[0])
+                ft_cluster = pred.fit_predict(sample[0])
                 redist = float(input("REDISTRIBUTION WEIGHT FLOAT: "))
                 bspline.coeffs = ft_cluster[bspline.coeffs] * redist
         else:

@@ -172,3 +172,19 @@ class HDRMaskTransform(Transform):
         #   print("HDR NaN: {}".format(isnan))
         #   breakpoint()
         return hdr
+
+    def __call__(self, imgs):
+        if self.save_vid:
+            _tovid(imgs.detach().clone(),
+                   "{}_{}".format("".join(self.names), self.ds_count),
+                   imgs[0].shape[1], imgs[0].shape[2])
+            self.ds_count += 1
+
+        # kernel has to be odd for guass to work
+        hdr = self.meterns(imgs, next_odd_if_even(len(imgs.shape)))
+        # no need for exposure times
+        # isnan = torch.any(torch.isnan(hdr))
+        # if isnan:
+        #   print("HDR NaN: {}".format(isnan))
+        #   breakpoint()
+        return hdr
