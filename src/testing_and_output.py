@@ -288,8 +288,8 @@ def to_kmeans_sample(sample, feature, no_classes, bspline):
                     sample,
                     coef_cpu)
 
-    x = out_pMxs.reshape(-1, *out_pMxs.shape[-2:])
-    merten_x = mt.HDRMaskTransform()(x).cpu().numpy()
+    breakpoint()
+    merten_x = mt.HDRMaskTransform()(out_pMxs.unsqueeze(0)).cpu().numpy()
 
     return merten_x, np.eye(no_classes)[feature]
 
@@ -358,7 +358,7 @@ def model_create_equation(model, names, dataset, in_shape, test_rounds,
                                           test=testacc_yn)
                 print("FEATURES NO: {}".format(len(class_out)))
                 ft_label = int(input("ENTER NTH LABEL WEIGHT EDIT: "))
-                spline_out = class_out[ft_label][1][0].numpy()
+                spline_out = class_out[ft_label][1][0][0].numpy()
                 sample = to_kmeans_sample(spline_out,
                                           class_out[ft_label][0],
                                           len(dataset_train[0][1]), bspline)

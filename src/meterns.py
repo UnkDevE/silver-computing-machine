@@ -95,7 +95,7 @@ def normalize(imgs):
 def laplacian(img):
     lap = torch.stack([LAP_KER for i in range(img.shape[1])]).unsqueeze(0).to(
             ca.TORCH_DEVICE)
-    return F.conv2d(img.squeeze(), lap, stride=(1), padding='same', groups=1,
+    return F.conv2d(img, lap, stride=(1), padding='same', groups=1,
                     dilation=(1))
 
 
