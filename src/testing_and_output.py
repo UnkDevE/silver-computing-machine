@@ -140,7 +140,7 @@ def test_spline(bspline, dataset, samples_percent,
             fast = fast_evaluator(img_gpu)
             outs.append(fast)
 
-        outs_cpu = [o.cpu() for o in outs]
+        outs_cpu = torch.stack(outs).squeeze().cpu()
         class_outs.append((i, outs_cpu))
 
     return tests, class_outs
@@ -288,8 +288,8 @@ def to_kmeans_sample(sample, feature, no_classes, bspline):
                     sample,
                     coef_cpu)
 
-    breakpoint()
-    merten_x = mt.HDRMaskTransform()(out_pMxs.unsqueeze(0)).cpu().numpy()
+    merten_x = mt.HDRMaskTransform()(out_pMxs.unsqueeze(2)).squeeze().cpu(
+            ).numpy()
 
     return merten_x, np.eye(no_classes)[feature]
 
