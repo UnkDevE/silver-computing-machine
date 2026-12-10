@@ -239,7 +239,7 @@ def spline_features(dataset, bspline, test=False):
 
             out_pMxs = []
             # work on CPU for this one
-            for [xout] in out_loader[1:]:
+            for [xout] in out_loader:
                 out_pMxs = tr.pointmatrix(
                         uk_cpu,
                         xout,
@@ -250,6 +250,7 @@ def spline_features(dataset, bspline, test=False):
                 # must start at 1 as we are using multiplication as the
                 # coherent bicluster
                 # in fact lets try it without this and test with the bicluster
+                breakpoint()
                 x = out_pMxs.reshape(-1, *out_pMxs.shape[-2:])
                 fit = (feature + 1) * x
                 if not test:
@@ -280,13 +281,13 @@ def spline_features(dataset, bspline, test=False):
 
 
 def to_kmeans_sample(sample, feature, no_classes, bspline):
-    uk_cpu = bspline['gpu'].uniq_knots
-    coef_cpu = bspline['gpu'].coeffs
+    uk = bspline['gpu'].uniq_knots
+    coef = bspline['gpu'].coeffs
     sample = torch.Tensor(sample).to(ca.TORCH_DEVICE)
     out_pMxs = tr.pointmatrix(
-                    uk_cpu,
+                    uk,
                     sample,
-                    coef_cpu)
+                    coef)
 
     merten_x = mt.HDRMaskTransform()(out_pMxs.unsqueeze(2)).squeeze().cpu(
             ).numpy()
@@ -358,7 +359,7 @@ def model_create_equation(model, names, dataset, in_shape, test_rounds,
                                           test=testacc_yn)
                 print("FEATURES NO: {}".format(len(class_out)))
                 ft_label = int(input("ENTER NTH LABEL WEIGHT EDIT: "))
-                spline_out = class_out[ft_label][1][0][0].numpy()
+                spline_out = class_out[ft_label][1][0].numpy()
                 sample = to_kmeans_sample(spline_out,
                                           class_out[ft_label][0],
                                           len(dataset_train[0][1]), bspline)
