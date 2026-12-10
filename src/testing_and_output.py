@@ -205,6 +205,63 @@ def product(xs):
     return out
 
 
+def testtrain(class_outs, kmeans, bikmeans, bspline, test=False):
+    tests = []
+    for feature, spline_out in class_outs:
+        # inverse the spline function using point matrix as
+        # a masked transform
+        # remove last from stack as has changed shape
+        if len(spline_out) != 1:
+            spline_out = np.stack(spline_out[:-1])
+        else:
+            spline_out = spline_out[0]
+
+        spline_out = spline_out.reshape(product(spline_out.shape[:2]),
+                                        *spline_out.shape[2:])
+        out = torch.Tensor(np.array(spline_out))
+        uk_cpu = bspline['gpu'].uniq_knots.clone().detach().cpu()
+        coef_cpu = bspline['gpu'].coeffs.clone().detach().cpu()
+        # batch up outs
+        from torch.utils.data import TensorDataset
+
+        out = v2.Grayscale()(out)
+        outs = TensorDataset(out)
+        out_loader = DataLoader(outs, batch_size=BATCH_SIZE)
+
+        # work on CPU for this one
+        for [xout] in out_loader:
+            out_pMxs = tr.pointmatrix(
+                    uk_cpu,
+                    xout,
+                    coef_cpu, device='cpu').numpy()
+
+            # stack batched output
+
+            # must start at 1 as we are using multiplication as the
+            # coherent bicluster
+            # in fact lets try it without this and test with the bicluster
+            breakpoint()
+            x = out_pMxs.reshape(-1, *out_pMxs.shape[-2:])
+            fit = (feature + 1) * x
+            if not test:
+                kmeans.partial_fit(x)
+                bikmeans.partial_fit(fit)
+            else:
+                testa = kmeans.predict(x)
+                ctrl = kmeans.predict(fit)
+                # reverse feature bicluster
+                ctrl = ctrl // (feature + 1)
+                if np.any(stats.kstest(testa,
+                                       ctrl).pvalue > PVALUE_SMALL):
+                    tests.append(stats.mannwhitneyu(testa, ctrl,
+                                                    axis=None))
+                else:
+                    tests.append(ttost_ind(testa, ctrl,
+                                           EQUIVALENCE_BOUND))
+
+        return [kmeans, bikmeans], tests
+
+
 def spline_features(dataset, bspline, test=False):
     # we want class_outs here as output to use for feature extraction
     _, class_outs = test_spline(bspline, dataset, 20, check_spline=False)
@@ -214,64 +271,9 @@ def spline_features(dataset, bspline, test=False):
     bikmeans = MiniBatchKMeans(n_clusters=len(class_outs))
     tests = []
 
-    def testtrain(test=False):
-        for feature, spline_out in class_outs:
-            # inverse the spline function using point matrix as
-            # a masked transform
-            # remove last from stack as has changed shape
-            if len(spline_out) != 1:
-                spline_out = np.stack(spline_out[:-1])
-            else:
-                spline_out = spline_out[0]
-
-            sp_out_last = spline_out[-1].reshape(-1, *spline_out[-1].shape[2:])
-            spline_out = spline_out.reshape(product(spline_out.shape[:3]),
-                                            *spline_out.shape[3:])
-            spline_out = np.vstack([spline_out, sp_out_last])
-            out = torch.Tensor(np.array(spline_out))
-            uk_cpu = bspline['gpu'].uniq_knots.clone().detach().cpu()
-            coef_cpu = bspline['gpu'].coeffs.clone().detach().cpu()
-            # batch up outs
-            from torch.utils.data import TensorDataset
-
-            outs = TensorDataset(out)
-            out_loader = DataLoader(outs, batch_size=BATCH_SIZE)
-
-            out_pMxs = []
-            # work on CPU for this one
-            for [xout] in out_loader:
-                out_pMxs = tr.pointmatrix(
-                        uk_cpu,
-                        xout,
-                        coef_cpu, device='cpu').numpy()
-
-                # stack batched output
-
-                # must start at 1 as we are using multiplication as the
-                # coherent bicluster
-                # in fact lets try it without this and test with the bicluster
-                breakpoint()
-                x = out_pMxs.reshape(-1, *out_pMxs.shape[-2:])
-                fit = (feature + 1) * x
-                if not test:
-                    kmeans.partial_fit(x)
-                    bikmeans.partial_fit(fit)
-                else:
-                    testa = kmeans.predict(x)
-                    ctrl = kmeans.predict(fit)
-                    # reverse feature bicluster
-                    ctrl = ctrl // (feature + 1)
-                    if np.any(stats.kstest(testa,
-                                           ctrl).pvalue > PVALUE_SMALL):
-                        tests.append(stats.mannwhitneyu(testa, ctrl,
-                                                        axis=None))
-                    else:
-                        tests.append(ttost_ind(testa, ctrl,
-                                               EQUIVALENCE_BOUND))
-
-        testtrain()
-        if test:
-            testtrain(test=test)
+    [kmeans, bikmeans], _ = testtrain(class_outs, kmeans, bikmeans, bspline)
+    if test:
+        _, tests = testtrain(class_outs, kmeans, bikmeans, bspline, test=test)
 
         # save for inspection purposes
         with open("featureset_test_kmeans.json", "a+") as f:
@@ -292,7 +294,8 @@ def to_kmeans_sample(sample, feature, no_classes, bspline):
     merten_x = mt.HDRMaskTransform()(out_pMxs.unsqueeze(2)).squeeze().cpu(
             ).numpy()
 
-    return merten_x, np.eye(no_classes)[feature]
+    gray_mx = v2.Grayscale()(merten_x)
+    return gray_mx, np.eye(no_classes)[feature]
 
 
 def model_create_equation(model, names, dataset, in_shape, test_rounds,
