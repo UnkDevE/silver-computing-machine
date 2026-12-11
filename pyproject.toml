@@ -18,7 +18,7 @@ dependencies = [
     "scalene",
     "oct2py",
     "ffmpeg-python",
-    "scikit-learn"
+    "nmslib",
 ]
 
 
@@ -33,7 +33,7 @@ amd=[
   "torchvision",
   "triton-rocm",
   "pytorch-triton-rocm",
-  "torch-interpol"
+  "torch-interpol",
 ]
 nvidia=[
     "torch",

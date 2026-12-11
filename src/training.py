@@ -2,7 +2,7 @@
 """
     SILVER-COMPUTING-MACHINE converts Nerual nets into human readable code
     or maths
-    Copyright (C) 2024-202666666n Riley
+    Copyright (C) 2024-2026 Ethan Riley
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -259,8 +259,6 @@ def pointmatrix(uniq_knots, x, partial_spline, device=ca.TORCH_DEVICE):
     coeffs_in_bins = partial_spline.reshape(len(uniq_knots), -1)
 
     n_buckets = len(uniq_knots)
-    masks = torch.stack([torch.where(buckets == i, 1., 0.)
-                         for i in range(n_buckets - 1)])
 
     sq_shape = int(math.sqrt(product(coeffs_in_bins.shape[1:])))
     kernels = coeffs_in_bins.reshape((n_buckets,
@@ -274,12 +272,19 @@ def pointmatrix(uniq_knots, x, partial_spline, device=ca.TORCH_DEVICE):
     divsor = x.shape[2] // sq_shape
 
     # using torch repeat to tile
-    out = []
+    # cumsum here otherwise mem goes too big
+    out = torch.zeros_like(buckets).to(torch.float32)
+
     for nm in range(n_buckets - 1):
+        mask = torch.where(buckets == nm, 1., 0.).squeeze()
         k_ma = sum([kernels[nm][ker_mask[n]] for n in range(sq_shape)])
-        out.append(sum([masks[nm] * x * n.repeat([divsor, divsor])
-                       for n in k_ma]))
-    return sum(out)
+        root = int(math.sqrt(k_ma.shape[0]))
+        batch = mask.shape[0]
+        k_ma = k_ma.tile(batch, divsor, divsor)
+        k_ma = k_ma.reshape(root, batch, root, *k_ma.shape[1:]).squeeze()
+        out += sum(sum(k_ma * mask * x))
+
+    return out
 
 
 # have spline evaluation drop in

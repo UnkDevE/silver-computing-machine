@@ -19,6 +19,7 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
+import nmslib
 import torch
 from torchvision.models import get_model
 from torchvision.transforms import v2
@@ -87,11 +88,9 @@ def test_pval(control, predict):
     return test
 
 
-@torch.compile()
-def test_spline(bspline, dataset, samples_percent,
+def test_spline(bspline, dataset, samples,
                 check_spline=False):
 
-    ds_len = len(dataset)
     fast_evaluator = bspline['cpu']
     slow_evaluator = None
     if check_spline:
@@ -108,10 +107,10 @@ def test_spline(bspline, dataset, samples_percent,
     from torch.utils.data import WeightedRandomSampler, RandomSampler
     if check_spline:
         sampler = RandomSampler(dataset,
-                                num_samples=(ds_len // 100) * samples_percent,
+                                num_samples=samples,
                                 generator=ca.GENERATOR)
-        loader = DataLoader(dataset, batch_size=BATCH_SIZE, sampler=sampler
-                            )
+        loader = DataLoader(dataset, batch_size=samples,
+                            sampler=sampler)
         for img, k in loader:
             fast = fast_evaluator(img)
             slow = slow_evaluator(img.numpy())
@@ -127,21 +126,21 @@ def test_spline(bspline, dataset, samples_percent,
         class_weight = zero_weight
         class_weight[i] = 1.
         sampler = WeightedRandomSampler(class_weight,
-                                        samples_percent,
-                                        replacement=False,
-                                        generator=ca.GENERATOR
+                                        samples,
+                                        generator=ca.GENERATOR,
+                                        replacement=False
                                         )
-        loader = DataLoader(dataset, batch_size=samples_percent,
+        loader = DataLoader(dataset, batch_size=samples,
                             sampler=sampler)
 
         outs = []
         for img, k in loader:
             img_gpu = img.to(ca.TORCH_DEVICE, non_blocking=True)
             fast = fast_evaluator(img_gpu)
-            outs.append(fast)
+            outs.append(fast.cpu())
 
-        outs_cpu = torch.stack(outs).squeeze().cpu()
-        class_outs.append((i, outs_cpu))
+        outs = torch.stack(outs).squeeze()
+        class_outs.append((i, outs))
 
     return tests, class_outs
 
@@ -205,8 +204,7 @@ def product(xs):
     return out
 
 
-def testtrain(class_outs, kmeans, bikmeans, bspline, test=False):
-    tests = []
+def trainknn(class_outs, knn, bspline):
     for feature, spline_out in class_outs:
         # inverse the spline function using point matrix as
         # a masked transform
@@ -218,71 +216,64 @@ def testtrain(class_outs, kmeans, bikmeans, bspline, test=False):
 
         spline_out = spline_out.reshape(product(spline_out.shape[:2]),
                                         *spline_out.shape[2:])
-        out = torch.Tensor(np.array(spline_out))
-        uk_cpu = bspline['gpu'].uniq_knots.clone().detach().cpu()
-        coef_cpu = bspline['gpu'].coeffs.clone().detach().cpu()
-        # batch up outs
+        uk = bspline['gpu'].uniq_knots
+        coef = bspline['gpu'].coeffs
+
         from torch.utils.data import TensorDataset
+        gray = v2.Grayscale()(spline_out)
+        gray = torch.tensor(gray).to(ca.TORCH_DEVICE)
 
-        out = v2.Grayscale()(out)
-        outs = TensorDataset(out)
-        out_loader = DataLoader(outs, batch_size=BATCH_SIZE)
-
-        # work on CPU for this one
-        for [xout] in out_loader:
+        # expects 4D input
+        outs = TensorDataset(gray)
+        loader = DataLoader(outs, batch_size=BATCH_SIZE)
+        for [out] in loader:
             out_pMxs = tr.pointmatrix(
-                    uk_cpu,
-                    xout,
-                    coef_cpu, device='cpu').numpy()
+                uk,
+                out,
+                coef, device=ca.TORCH_DEVICE).cpu().numpy()
 
-            # stack batched output
+            # add to indexes
+            out_pMxs = out_pMxs.reshape(-1, *out_pMxs.shape[-2:])
+            for x in out_pMxs:
+                knn.addDataPointBatch(x)
 
-            # must start at 1 as we are using multiplication as the
-            # coherent bicluster
-            # in fact lets try it without this and test with the bicluster
-            breakpoint()
-            x = out_pMxs.reshape(-1, *out_pMxs.shape[-2:])
-            fit = (feature + 1) * x
-            if not test:
-                kmeans.partial_fit(x)
-                bikmeans.partial_fit(fit)
-            else:
-                testa = kmeans.predict(x)
-                ctrl = kmeans.predict(fit)
-                # reverse feature bicluster
-                ctrl = ctrl // (feature + 1)
-                if np.any(stats.kstest(testa,
-                                       ctrl).pvalue > PVALUE_SMALL):
-                    tests.append(stats.mannwhitneyu(testa, ctrl,
-                                                    axis=None))
-                else:
-                    tests.append(ttost_ind(testa, ctrl,
-                                           EQUIVALENCE_BOUND))
-
-        return [kmeans, bikmeans], tests
+    knn.createIndex(print_progress=True)
+    return knn
 
 
-def spline_features(dataset, bspline, test=False):
+def spline_features(dataset, bspline, test=False, test_size=5):
     # we want class_outs here as output to use for feature extraction
-    _, class_outs = test_spline(bspline, dataset, 20, check_spline=False)
+    _, class_outs = test_spline(bspline, dataset, 5, check_spline=False)
 
-    from sklearn.cluster import MiniBatchKMeans
-    kmeans = MiniBatchKMeans(n_clusters=len(class_outs))
-    bikmeans = MiniBatchKMeans(n_clusters=len(class_outs))
+    knn = nmslib.init(method="hnsw", space="l2")
     tests = []
 
-    [kmeans, bikmeans], _ = testtrain(class_outs, kmeans, bikmeans, bspline)
+    knn = trainknn(class_outs, knn, bspline)
     if test:
-        _, tests = testtrain(class_outs, kmeans, bikmeans, bspline, test=test)
+        sampler = np.random.default_rng()
+        for kclass in class_outs:
+            kclassquery = sampler.choice(kclass[1], size=test_size)
+            testa = knn.knnQuery(kclassquery)
+            ctrl = np.eye(len(class_outs))[kclass[0]]
+            if np.any(stats.kstest(testa,
+                                   ctrl).pvalue > PVALUE_SMALL):
+                tests.append(stats.mannwhitneyu(testa, ctrl,
+                                                axis=None))
+            else:
+                tests.append(ttost_ind(testa, ctrl,
+                                       EQUIVALENCE_BOUND))
+
+        comb = stats.combine_pvalues(tests)
 
         # save for inspection purposes
-        with open("featureset_test_kmeans.json", "a+") as f:
+        with open("featureset_test_knn.json", "a+") as f:
             json.dump(tests, f, indent=4, cls=numpyencoder)
+            json.dump(comb, f, indent=4, cls=numpyencoder)
 
-    return kmeans, tests
+    return knn, tests
 
 
-def to_kmeans_sample(sample, feature, no_classes, bspline):
+def to_knn_sample(sample, feature, no_classes, bspline):
     uk = bspline['gpu'].uniq_knots
     coef = bspline['gpu'].coeffs
     sample = torch.Tensor(sample).to(ca.TORCH_DEVICE)
@@ -291,11 +282,10 @@ def to_kmeans_sample(sample, feature, no_classes, bspline):
                     sample,
                     coef)
 
-    merten_x = mt.HDRMaskTransform()(out_pMxs.unsqueeze(2)).squeeze().cpu(
-            ).numpy()
+    merten_x = v2.Grayscale()(mt.HDRMaskTransform()(out_pMxs.unsqueeze(2))
+                              ).squeeze().cpu().numpy()
 
-    gray_mx = v2.Grayscale()(merten_x)
-    return gray_mx, np.eye(no_classes)[feature]
+    return merten_x, np.eye(no_classes)[feature]
 
 
 def model_create_equation(model, names, dataset, in_shape, test_rounds,
@@ -346,9 +336,9 @@ def model_create_equation(model, names, dataset, in_shape, test_rounds,
             bspline = tr.make_spline(sols[-1])
             print("MAKING VISUAL AND CORRELATION MATRIX")
             check_spl = True if "Y" == input(
-                    "TEST SPLINE2SPLINE ACC (V.SLOW) Y/N:") else False
+                    "TEST SPLINE2SPLINE ACC Y/N:") else False
 
-            _, class_out = test_spline(bspline, dataset_train, 5,
+            _, class_out = test_spline(bspline, dataset_train, 1,
                                        check_spline=check_spl)
 
             # draw_spline('{}.png'.format(''.join(names)), bspline,
@@ -363,12 +353,11 @@ def model_create_equation(model, names, dataset, in_shape, test_rounds,
                 print("FEATURES NO: {}".format(len(class_out)))
                 ft_label = int(input("ENTER NTH LABEL WEIGHT EDIT: "))
                 spline_out = class_out[ft_label][1][0].numpy()
-                sample = to_kmeans_sample(spline_out,
-                                          class_out[ft_label][0],
-                                          len(dataset_train[0][1]), bspline)
-                breakpoint()
+                sample = to_knn_sample(spline_out,
+                                       class_out[ft_label][0],
+                                       len(dataset_train[0][1]), bspline)
 
-                ft_cluster = pred.fit_predict(sample[0])
+                ft_cluster = pred.fit_predict(sample)
                 redist = float(input("REDISTRIBUTION WEIGHT FLOAT: "))
                 bspline.coeffs = ft_cluster[bspline.coeffs] * redist
         else:
