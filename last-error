@@ -1,0 +1,116 @@
+do you want to download models? Y/N
+N
+reproducable seed (set to 0 if new test)
+0
+train on imagenet dataset (Y only if you know what you're doing)
+N
+(null): Success
+(null): Success
+(null): Success
+(null): Success
+Your CPU supports instructions that this binary was not compiled to use: SSE3 SSE4.1 SSE4.2 AVX AVX2
+For maximum performance, you can install NMSLIB from sources 
+pip install --no-binary :all: nmslib
+MANUAL SANITY CHECK RANDOM SEED IS 6203157842694224194
+REPRODUCEABLE RANDOM SEED IS: 6203157842694224194
+/home/ethan/projects/silver-computing-machine/.venv/lib/python3.14t/site-packages/torchvision/datasets/cifar.py:83: VisibleDeprecationWarning: dtype(): align should be passed as Python or NumPy boolean but got `align=0`. Did you mean to pass a tuple to create a subarray type? (Deprecated NumPy 2.4)
+  entry = pickle.load(f, encoding="latin1")
+/home/ethan/projects/silver-computing-machine/.venv/lib/python3.14t/site-packages/h5py/__init__.py:36: UserWarning: h5py is running against HDF5 2.3.0 when it was built against 2.1.1, this may cause problems
+  _warn(("h5py is running against HDF5 {0} when it was built against {1}, "
+DATASET 0 of 15 START? ALL/Y/N/STOP: Y
+USING Caltech101 DATASET, LEN 8677
+MAKING VISUAL AND CORRELATION MATRIX
+TEST SPLINE2SPLINE ACC Y/N:Y
+/home/ethan/projects/silver-computing-machine/.venv/lib/python3.14t/site-packages/scipy/stats/_stats_py.py:9068: RuntimeWarning: divide by zero encountered in log
+  statistic = -2 * xp.sum(xp.log(pvalues), axis=axis)
+VIDEO OUTPUT OF DS PRE-MERTENS Y/N:N
+EDIT Y/N:Y
+GENERATING FEATURE SET, TEST ACC Y/N:Y
+Traceback (most recent call last):
+  File "/home/ethan/projects/silver-computing-machine/main.py", line 27, in <module>
+    to.model_test_batch("./datasets", int(sys.argv[1]),
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        int(sys.argv[2]),
+                        ^^^^^^^^^^^^^^^^^
+                        sys.argv[3:7], download=bool(int(sys.argv[7])),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        seed=GENERATOR_SEED)
+                        ^^^^^^^^^^^^^^^^^^^^
+  File "/home/ethan/projects/silver-computing-machine/src/testing_and_output.py", line 511, in model_test_batch
+    out = model_create_equation(model, names, ds, res, rounds,
+                                root=root, alldefault=ALLflag)
+  File "/home/ethan/projects/silver-computing-machine/src/testing_and_output.py", line 351, in model_create_equation
+    pred, _ = spline_features(dataset_train, bspline,
+              ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+                              test=testacc_yn)
+                              ^^^^^^^^^^^^^^^^
+  File "/home/ethan/projects/silver-computing-machine/src/testing_and_output.py", line 251, in spline_features
+    knn = trainknn(class_outs, knn, bspline)
+  File "/home/ethan/projects/silver-computing-machine/src/testing_and_output.py", line 240, in trainknn
+    knn.createIndex(printProgress=True)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+TypeError: createIndex(): incompatible function arguments. The following argument types are supported:
+    1. (self: nmslib.dist.FloatIndex, index_params: object = None, print_progress: bool = False) -> None
+
+Invoked with: <nmslib.FloatIndex method='hnsw' space='l2' at 0x594e5010>; kwargs: printProgress=True
+(clean-silver-computing-machine) {0:17}~/projects/silver-computing-machine:master ✗ ➭ ./run.sh
+do you want to download models? Y/N
+N
+reproducable seed (set to 0 if new test)
+0
+train on imagenet dataset (Y only if you know what you're doing)
+N
+(null): Success
+(null): Success
+(null): Success
+(null): Success
+Your CPU supports instructions that this binary was not compiled to use: SSE3 SSE4.1 SSE4.2 AVX AVX2
+For maximum performance, you can install NMSLIB from sources 
+pip install --no-binary :all: nmslib
+MANUAL SANITY CHECK RANDOM SEED IS 6599748154052751629
+REPRODUCEABLE RANDOM SEED IS: 6599748154052751629
+/home/ethan/projects/silver-computing-machine/.venv/lib/python3.14t/site-packages/torchvision/datasets/cifar.py:83: VisibleDeprecationWarning: dtype(): align should be passed as Python or NumPy boolean but got `align=0`. Did you mean to pass a tuple to create a subarray type? (Deprecated NumPy 2.4)
+  entry = pickle.load(f, encoding="latin1")
+/home/ethan/projects/silver-computing-machine/.venv/lib/python3.14t/site-packages/h5py/__init__.py:36: UserWarning: h5py is running against HDF5 2.3.0 when it was built against 2.1.1, this may cause problems
+  _warn(("h5py is running against HDF5 {0} when it was built against {1}, "
+DATASET 0 of 15 START? ALL/Y/N/STOP: Y
+USING Caltech101 DATASET, LEN 8677
+MAKING VISUAL AND CORRELATION MATRIX
+TEST SPLINE2SPLINE ACC Y/N:N
+VIDEO OUTPUT OF DS PRE-MERTENS Y/N:N
+EDIT Y/N:Y
+GENERATING FEATURE SET, TEST ACC Y/N:Y
+
+0%   10   20   30   40   50   60   70   80   90   100%
+|----|----|----|----|----|----|----|----|----|----|
+***************************************************
+Traceback (most recent call last):
+  File "/home/ethan/projects/silver-computing-machine/main.py", line 27, in <module>
+    to.model_test_batch("./datasets", int(sys.argv[1]),
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        int(sys.argv[2]),
+                        ^^^^^^^^^^^^^^^^^
+                        sys.argv[3:7], download=bool(int(sys.argv[7])),
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        seed=GENERATOR_SEED)
+                        ^^^^^^^^^^^^^^^^^^^^
+  File "/home/ethan/projects/silver-computing-machine/src/testing_and_output.py", line 511, in model_test_batch
+    out = model_create_equation(model, names, ds, res, rounds,
+                                root=root, alldefault=ALLflag)
+  File "/home/ethan/projects/silver-computing-machine/src/testing_and_output.py", line 351, in model_create_equation
+    pred, _ = spline_features(dataset_train, bspline,
+              ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+                              test=testacc_yn)
+                              ^^^^^^^^^^^^^^^^
+  File "/home/ethan/projects/silver-computing-machine/src/testing_and_output.py", line 258, in spline_features
+    if np.any(stats.kstest(testa,
+              ~~~~~~~~~~~~^^^^^^^
+                           ctrl).pvalue > PVALUE_SMALL):
+                           ^^^^^
+  File "/home/ethan/projects/silver-computing-machine/.venv/lib/python3.14t/site-packages/scipy/stats/_axis_nan_policy.py", line 541, in axis_nan_policy_wrapper
+    samples = _broadcast_arrays(samples, axis=axis if not paired else None)
+  File "/home/ethan/projects/silver-computing-machine/.venv/lib/python3.14t/site-packages/scipy/stats/_axis_nan_policy.py", line 55, in _broadcast_arrays
+    new_shapes = _broadcast_shapes(shapes, axis)
+  File "/home/ethan/projects/silver-computing-machine/.venv/lib/python3.14t/site-packages/scipy/stats/_axis_nan_policy.py", line 114, in _broadcast_shapes
+    raise ValueError("Array shapes are incompatible for broadcasting.")
+ValueError: Array shapes are incompatible for broadcasting.

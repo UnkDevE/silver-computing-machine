@@ -254,7 +254,7 @@ def spline_features(dataset, bspline, test=False, test_size=5):
         for kclass in class_outs:
             kclassquery = sampler.choice(kclass[1], size=test_size)
             testa = knn.knnQuery(kclassquery)
-            ctrl = np.eye(len(class_outs))[kclass[0]]
+            ctrl = kclass[0]
             if np.any(stats.kstest(testa,
                                    ctrl).pvalue > PVALUE_SMALL):
                 tests.append(stats.mannwhitneyu(testa, ctrl,
