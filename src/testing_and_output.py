@@ -19,7 +19,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-import nmslib
 import torch
 from torchvision.models import get_model
 from torchvision.transforms import v2
@@ -28,7 +27,6 @@ from scipy import stats
 
 import src.cech_algorithm as ca
 import src.model_extractor as me
-import src.meterns as mt
 import src.training as tr
 from src.training import BATCH_SIZE
 
@@ -204,6 +202,7 @@ def product(xs):
     return out
 
 
+"""
 def trainknn(class_outs, knn, bspline):
     for feature, spline_out in class_outs:
         # inverse the spline function using point matrix as
@@ -272,20 +271,24 @@ def spline_features(dataset, bspline, test=False, test_size=5):
 
     return knn, tests
 
+"""
 
-def to_knn_sample(sample, feature, no_classes, bspline):
-    uk = bspline['gpu'].uniq_knots
-    coef = bspline['gpu'].coeffs
-    sample = torch.Tensor(sample).to(ca.TORCH_DEVICE)
-    out_pMxs = tr.pointmatrix(
-                    uk,
-                    sample,
-                    coef)
 
-    merten_x = v2.Grayscale()(mt.HDRMaskTransform()(out_pMxs.unsqueeze(2))
-                              ).squeeze().cpu().numpy()
+def bspline_new_coeffs(bspline, feature, redist, class_out,
+                       in_shape, samples=10):
+    samples = class_out[feature][1]
+    to_avg = []
 
-    return merten_x, np.eye(no_classes)[feature]
+    for x in samples:
+        x = x.to(ca.TORCH_DEVICE)
+        to_avg.append(tr.find_coeff_knot_lookup(bspline['gpu'].uniq_knots, x,
+                                                bspline['gpu'].coeffs).cpu(
+                                                    ).numpy())
+
+    avg_mask = np.average(np.stack(to_avg))
+
+    bspline.coeffs[avg_mask] *= redist
+    return bspline
 
 
 def model_create_equation(model, names, dataset, in_shape, test_rounds,
@@ -346,20 +349,13 @@ def model_create_equation(model, names, dataset, in_shape, test_rounds,
             vidout_yn = ("Y" == input("VIDEO OUTPUT OF DS PRE-MERTENS Y/N:"))
             edit_yn = input("EDIT Y/N:")
             if edit_yn == "Y":
-                testacc_yn = ("Y" == input(
-                    "GENERATING FEATURE SET, TEST ACC Y/N:"))
-                pred, _ = spline_features(dataset_train, bspline,
-                                          test=testacc_yn)
+                _, class_outs = test_spline(bspline, dataset_train, 5,
+                                            check_spline=False)
                 print("FEATURES NO: {}".format(len(class_out)))
                 ft_label = int(input("ENTER NTH LABEL WEIGHT EDIT: "))
-                spline_out = class_out[ft_label][1][0].numpy()
-                sample = to_knn_sample(spline_out,
-                                       class_out[ft_label][0],
-                                       len(dataset_train[0][1]), bspline)
-
-                ft_cluster = pred.fit_predict(sample)
                 redist = float(input("REDISTRIBUTION WEIGHT FLOAT: "))
-                bspline.coeffs = ft_cluster[bspline.coeffs] * redist
+                bspline = bspline_new_coeffs(bspline, ft_label, redist,
+                                             class_outs, [in_shape, in_shape])
         else:
             bspline = tr.make_spline(sols[-1])
 

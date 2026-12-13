@@ -287,6 +287,56 @@ def pointmatrix(uniq_knots, x, partial_spline, device=ca.TORCH_DEVICE):
     return out
 
 
+# returns a mask for coefficients to alter
+@torch.compile()
+def find_coeff_knot_lookup(uniq_knots, x, partial_spline,
+                           device=ca.TORCH_DEVICE):
+    buckets = torch.bucketize(x.contiguous(),
+                              uniq_knots,
+                              right=True)
+    # here is the changing line
+    coeffs_in_bins = partial_spline.reshape(len(uniq_knots), -1)
+
+    n_buckets = len(uniq_knots)
+
+    sq_shape = int(math.sqrt(product(coeffs_in_bins.shape[1:])))
+    kernels = coeffs_in_bins.reshape((n_buckets,
+                                      sq_shape, sq_shape))
+
+    # roll kernels
+    ker_roll = roll_matrix(kernels.shape[1:], device=device)
+    ker_mask = torch.stack([torch.where(ker_roll == i, 1., 0.)
+                            for i in range(sq_shape)]).to(torch.int32)
+
+    # using torch repeat to tile
+    # cumsum here otherwise mem goes too big
+    out = torch.zeros_like(buckets).to(torch.float32)
+    out = torch.ravel(out)
+
+    divsor = x.shape[2] // sq_shape
+    for nm in range(n_buckets - 1):
+        mask = torch.where(buckets == nm, 1., 0.).squeeze()
+        k_ma = torch.stack([kernels[nm][ker_mask[n]] for n in range(sq_shape)])
+        batch = mask.shape[0]
+        root = int(math.sqrt(k_ma.shape[0]))
+        idx_ma = torch.arange(product(k_ma.shape)).reshape(*k_ma.shape) + 1
+        # torch being funny here
+        idx_ma = idx_ma.to(device)
+        idx_ma = idx_ma.tile(batch, divsor, divsor)
+        idx_ma = idx_ma.reshape(-1, root, batch, root,
+                                *idx_ma.shape[2:]).squeeze()
+        tiler = k_ma.tile(batch, divsor, divsor)
+        tiler = tiler.reshape(-1, root, batch, root, *tiler.shape[2:]
+                              ).squeeze()
+        sup_out = tiler * mask
+        for n in range(product(k_ma.shape)):
+            sup_wh = torch.where(idx_ma == n, 1., 0.) * sup_out
+            out[n] = sum(sup_wh[sup_wh != 0])
+
+    out = out.reshape(*partial_spline.shape)
+    return out
+
+
 # have spline evaluation drop in
 class FastSplineEvaluator(Transform):
     # convert lot to torch tensor
