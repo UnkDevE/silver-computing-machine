@@ -202,84 +202,22 @@ def product(xs):
     return out
 
 
-"""
-def trainknn(class_outs, knn, bspline):
-    for feature, spline_out in class_outs:
-        # inverse the spline function using point matrix as
-        # a masked transform
-        # remove last from stack as has changed shape
-        if len(spline_out) != 1:
-            spline_out = np.stack(spline_out[:-1])
-        else:
-            spline_out = spline_out[0]
-
-        spline_out = spline_out.reshape(product(spline_out.shape[:2]),
-                                        *spline_out.shape[2:])
-        uk = bspline['gpu'].uniq_knots
-        coef = bspline['gpu'].coeffs
-
-        from torch.utils.data import TensorDataset
-        gray = v2.Grayscale()(spline_out)
-        gray = torch.tensor(gray).to(ca.TORCH_DEVICE)
-
-        # expects 4D input
-        outs = TensorDataset(gray)
-        loader = DataLoader(outs, batch_size=BATCH_SIZE)
-        for [out] in loader:
-            out_pMxs = tr.pointmatrix(
-                uk,
-                out,
-                coef, device=ca.TORCH_DEVICE).cpu().numpy()
-
-            # add to indexes
-            out_pMxs = out_pMxs.reshape(-1, *out_pMxs.shape[-2:])
-            for x in out_pMxs:
-                knn.addDataPointBatch(x)
-
-    knn.createIndex(print_progress=True)
-    return knn
-
-
-def spline_features(dataset, bspline, test=False, test_size=5):
-    # we want class_outs here as output to use for feature extraction
-    _, class_outs = test_spline(bspline, dataset, 5, check_spline=False)
-
-    knn = nmslib.init(method="hnsw", space="l2")
-    tests = []
-
-    knn = trainknn(class_outs, knn, bspline)
-    if test:
-        sampler = np.random.default_rng()
-        for kclass in class_outs:
-            kclassquery = sampler.choice(kclass[1], size=test_size)
-            testa = knn.knnQuery(kclassquery)
-            ctrl = kclass[0]
-            if np.any(stats.kstest(testa,
-                                   ctrl).pvalue > PVALUE_SMALL):
-                tests.append(stats.mannwhitneyu(testa, ctrl,
-                                                axis=None))
-            else:
-                tests.append(ttost_ind(testa, ctrl,
-                                       EQUIVALENCE_BOUND))
-
-        comb = stats.combine_pvalues(tests)
-
-        # save for inspection purposes
-        with open("featureset_test_knn.json", "a+") as f:
-            json.dump(tests, f, indent=4, cls=numpyencoder)
-            json.dump(comb, f, indent=4, cls=numpyencoder)
-
-    return knn, tests
-
-"""
-
-
 def bspline_new_coeffs(bspline, feature, redist, class_out,
-                       in_shape, samples=10):
-    samples = class_out[feature][1]
+                       in_shape, n_samples=5):
+
+    from torch.utils.data import RandomSampler, TensorDataset
+    tds = TensorDataset(class_out[feature][1])
+
+    sampler = RandomSampler(tds,
+                            num_samples=n_samples,
+                            generator=ca.GENERATOR)
+
+    loader = DataLoader(tds, batch_size=1, sampler=sampler)
+
     to_avg = []
 
-    for x in samples:
+    # this is too slow
+    for [x] in loader:
         x = x.to(ca.TORCH_DEVICE)
         to_avg.append(tr.find_coeff_knot_lookup(bspline['gpu'].uniq_knots, x,
                                                 bspline['gpu'].coeffs).cpu(
