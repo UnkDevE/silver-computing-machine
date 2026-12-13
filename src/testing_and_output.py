@@ -202,30 +202,26 @@ def product(xs):
     return out
 
 
+
+@torch.compile()
 def bspline_new_coeffs(bspline, feature, redist, class_out,
                        in_shape, n_samples=5):
 
-    from torch.utils.data import RandomSampler, TensorDataset
-    tds = TensorDataset(class_out[feature][1])
-
-    sampler = RandomSampler(tds,
-                            num_samples=n_samples,
-                            generator=ca.GENERATOR)
-
-    loader = DataLoader(tds, batch_size=1, sampler=sampler)
-
+    ds = class_out[feature][1]
+    gen = np.random.default_rng(seed=int(torch.initial_seed()))
+    samples = gen.choice(ds, size=n_samples)
     to_avg = []
-
     # this is too slow
-    for [x] in loader:
-        x = x.to(ca.TORCH_DEVICE)
+    for x in samples:
+        x = torch.Tensor(x).to(ca.TORCH_DEVICE)
         to_avg.append(tr.find_coeff_knot_lookup(bspline['gpu'].uniq_knots, x,
                                                 bspline['gpu'].coeffs).cpu(
                                                     ).numpy())
 
-    avg_mask = np.average(np.stack(to_avg))
+    avg_mask = torch.Tensor(np.ceil(np.average(np.stack(to_avg), axis=0))
+                            ).to(ca.TORCH_DEVICE, dtype=torch.bool)
 
-    bspline.coeffs[avg_mask] *= redist
+    bspline['gpu'].coeffs[avg_mask] *= redist
     return bspline
 
 
@@ -348,7 +344,7 @@ def model_create_equation(model, names, dataset, in_shape, test_rounds,
                     test_t = ttost_ind(test, actual, EQUIVALENCE_BOUND)
                     tvsctrl = ttost_ind(test, ctrl, EQUIVALENCE_BOUND)
 
-                if np.squeeze(actual) != label_eqvtest_ignore:
+                if np.argmax(actual) != label_eqvtest_ignore:
                     ctrls.append(ctrl_t)
                     t_tests.append(test_t)
                     cvst.append(tvsctrl)

@@ -320,7 +320,7 @@ def find_coeff_knot_lookup(uniq_knots, x, partial_spline,
         batch = mask.shape[0]
         root = int(math.sqrt(k_ma.shape[0]))
         idx_ma = torch.arange(product(k_ma.shape)).reshape(*k_ma.shape) + 1
-        # torch being funny here
+        # arange is on cpu
         idx_ma = idx_ma.to(device)
         idx_ma = idx_ma.tile(batch, divsor, divsor)
         idx_ma = idx_ma.reshape(-1, root, batch, root,
