@@ -1419,3 +1419,43 @@
         ]
     }
 ]
+{
+    "ran_with_parameters": [
+        "resnet50",
+        "IMAGENET1K_V1",
+        "CrossEntropyLoss",
+        "Adam"
+    ]
+}{
+    "ran_with_parameters": [
+        "resnet50",
+        "IMAGENET1K_V1",
+        "CrossEntropyLoss",
+        "Adam"
+    ]
+}[
+    {
+        "dataset": "Caltech101",
+        "ds_len": 8677,
+        "test_output": [
+            {
+                "eval_pval": "[nan  0.]",
+                "test_pval": "[0. 0.]",
+                "testvsctrl_pvalue": "[0. 0.]",
+                "randomseed": 7554468592560274363,
+                "diff_control_avg_vs_actual_diff": [
+                    NaN,
+                    0.0
+                ],
+                "diff_test_vs_edit_diff": [
+                    NaN,
+                    0.0
+                ],
+                "diff_ctrl_avg_vs_edit_diff": [
+                    NaN,
+                    0.0
+                ]
+            }
+        ]
+    }
+]

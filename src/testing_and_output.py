@@ -205,7 +205,7 @@ def product(xs):
 
 @torch.compile()
 def bspline_new_coeffs(bspline, feature, redist, class_out,
-                       in_shape, n_samples=5):
+                       in_shape, n_samples=1):
 
     ds = class_out[feature][1]
     gen = np.random.default_rng(seed=int(torch.initial_seed()))
