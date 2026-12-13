@@ -290,6 +290,7 @@ def model_create_equation(model, names, dataset, in_shape, test_rounds,
                 redist = float(input("REDISTRIBUTION WEIGHT FLOAT: "))
                 bspline = bspline_new_coeffs(bspline, ft_label, redist,
                                              class_outs, [in_shape, in_shape])
+                label_eqvtest_ignore = ft_label
         else:
             bspline = tr.make_spline(sols[-1])
 
