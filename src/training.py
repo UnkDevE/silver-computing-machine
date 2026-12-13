@@ -310,7 +310,7 @@ def find_coeff_knot_lookup(uniq_knots, x, partial_spline,
 
     # using torch repeat to tile
     # cumsum here otherwise mem goes too big
-    out = torch.zeros_like(buckets).to(torch.float32)
+    out = torch.zeros_like(partial_spline).to(torch.float32)
     out = torch.ravel(out)
 
     divsor = x.shape[2] // sq_shape
@@ -331,7 +331,7 @@ def find_coeff_knot_lookup(uniq_knots, x, partial_spline,
         sup_out = tiler * mask
         for n in range(product(k_ma.shape)):
             sup_wh = torch.where(idx_ma == n, 1., 0.) * sup_out
-            out[n] = sum(sup_wh[sup_wh != 0])
+            out[n % product(out.shape)] += sum(sup_wh[sup_wh != 0])
 
     out = out.reshape(*partial_spline.shape)
     return out
