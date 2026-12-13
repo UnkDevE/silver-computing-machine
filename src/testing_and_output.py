@@ -202,7 +202,6 @@ def product(xs):
     return out
 
 
-
 @torch.compile()
 def bspline_new_coeffs(bspline, feature, redist, class_out,
                        in_shape, n_samples=1):
@@ -218,15 +217,18 @@ def bspline_new_coeffs(bspline, feature, redist, class_out,
                                                 bspline['gpu'].coeffs).cpu(
                                                     ).numpy())
 
-    avg_mask = torch.Tensor(np.ceil(np.average(np.stack(to_avg), axis=0))
-                            ).to(ca.TORCH_DEVICE, dtype=torch.bool)
+    avg_mask = torch.Tensor(np.ceil(np.average(np.stack(to_avg), axis=0)))
+    mask = avg_mask.to(ca.TORCH_DEVICE, dtype=torch.bool)
 
-    bspline['gpu'].coeffs[avg_mask] *= redist
+    bspline['gpu'].coeffs[mask] *= redist
     return bspline
 
 
-def model_create_equation(model, names, dataset, in_shape, test_rounds,
-                          root='./datasets', alldefault=False):
+def model_create_equation(model, dataset, config, edits):
+    runcfg = config["run_params"]
+    root = runcfg["dataset_root"]
+    in_shape = runcfg["res"]
+    test_rounds = runcfg["training_rounds"]
     # check optional args
     # create prerequisites
     base_transform = [v2.ToImage(),
@@ -268,29 +270,26 @@ def model_create_equation(model, names, dataset, in_shape, test_rounds,
 
         # set a label for equiv testing to ignore if edits go through
         label_eqvtest_ignore = -1
+        redist = 0.0
 
-        if not alldefault:
-            bspline = tr.make_spline(sols[-1])
-            print("MAKING VISUAL AND CORRELATION MATRIX")
-            check_spl = True if "Y" == input(
-                    "TEST SPLINE2SPLINE ACC Y/N:") else False
+        bspline = tr.make_spline(sols[-1])
+        check_spl = True if "Y" == input(
+                "TEST SPLINE2SPLINE ACC Y/N:") else False
 
-            _, class_out = test_spline(bspline, dataset_train, 1,
-                                       check_spline=check_spl)
+        _, class_out = test_spline(bspline, dataset_train, 1,
+                                   check_spline=check_spl)
 
-            # draw_spline('{}.png'.format(''.join(names)), bspline,
-            #            dataset_train, class_out)
-            vidout_yn = ("Y" == input("VIDEO OUTPUT OF DS PRE-MERTENS Y/N:"))
-            edit_yn = input("EDIT Y/N:")
-            if edit_yn == "Y":
-                _, class_outs = test_spline(bspline, dataset_train, 5,
-                                            check_spline=False)
-                print("FEATURES NO: {}".format(len(class_out)))
-                ft_label = int(input("ENTER NTH LABEL WEIGHT EDIT: "))
-                redist = float(input("REDISTRIBUTION WEIGHT FLOAT: "))
-                bspline = bspline_new_coeffs(bspline, ft_label, redist,
-                                             class_outs, [in_shape, in_shape])
-                label_eqvtest_ignore = ft_label
+        vidout_yn = ("Y" == input("VIDEO OUTPUT OF DS PRE-MERTENS Y/N:"))
+        edit_yn = input("EDIT Y/N:")
+        if edit_yn == "Y":
+            _, class_outs = test_spline(bspline, dataset_train, 5,
+                                        check_spline=False)
+            print("FEATURES NO: {}".format(len(class_out)))
+            ft_label = int(input("ENTER NTH LABEL WEIGHT EDIT: "))
+            redist = float(input("REDISTRIBUTION WEIGHT FLOAT ADDED:"))
+            bspline = bspline_new_coeffs(bspline, ft_label, redist,
+                                         class_outs, [in_shape, in_shape])
+            label_eqvtest_ignore = ft_label
         else:
             bspline = tr.make_spline(sols[-1])
 
@@ -313,7 +312,7 @@ def model_create_equation(model, names, dataset, in_shape, test_rounds,
             test_model = tr.interpolate_model_train(test_model,
                                                     dataset_train,
                                                     i, bspline['gpu'],
-                                                    names, save_vid=vidout_yn)
+                                                    runcfg, save_vid=vidout_yn)
 
             # and testing
             # onehots labels
@@ -377,20 +376,17 @@ def model_create_equation(model, names, dataset, in_shape, test_rounds,
                 etest_t = stats.combine_pvalues(et_tests)
                 etvsctrl = stats.combine_pvalues(ecvst)
 
-                diff_ct = abs(ectrl_t.pvalue - ctrl_t.pvalue)
-                diff_et = abs(etest_t.pvalue - test_t.pvalue)
-                diff_tve = abs(etvsctrl.pvalue - tvsctrl.pvalue)
+                print("EDIT EVAL VS ACT EQUIV:")
+                print('{}'.format(ectrl_t))
+                print("EDIT TEST VS ACT EQUIV")
+                print('{}'.format(etest_t))
+                print("EDIT TEST VS CTRL DIFF EQUIV")
+                print('{}'.format(etvsctrl))
 
-                print("EDIT EVAL VS ACT EQUIV DIFF:")
-                print('{}'.format(diff_ct))
-                print("EDIT TEST VS ACT EQUIV DIFF:")
-                print('{}'.format(diff_et))
-                print("EDIT TEST VS CTRL DIFF EQUIV DIFF:")
-                print('{}'.format(diff_tve))
-
-                test_dict['diff_control_avg_vs_actual_diff'] = diff_ct
-                test_dict['diff_test_vs_edit_diff'] = diff_ct
-                test_dict['diff_ctrl_avg_vs_edit_diff'] = diff_ct
+                test_dict['edit_act_vs_equiv'] = ectrl_t
+                test_dict['edit_test_vs_act'] = etest_t
+                test_dict['edit_test_vs_ctrl'] = etvsctrl
+                test_dict['redist_amount'] = redist
 
             tests.append(test_dict)
             # clean up
@@ -415,55 +411,49 @@ class numpyencoder(json.JSONEncoder):
             return super(numpyencoder, self).default(obj)
 
 
-def model_test_batch(root, res, rounds, names, download=True, seed=0):
-    datasets = me.download_data(root, res, download=download)
+def model_test_batch(configs, edits):
+    runcfgs = configs["run_params"]
+    download = runcfgs["download_models"]
+    res = runcfgs["res"]
+    root = runcfgs["dataset_root"]
+    datasets = me.download_data(root, res, download=download,
+                                ds_names=edits["test_datasets"])
     tests = []
 
     with open("test_output.json", "a+") as f:
-        json.dump({'ran_with_parameters': names}, f, indent=4)
+        json.dump({'ran_with_parameters': configs}, f, indent=4)
         try:
-            ALLflag = False
             for i, [ds_name, ds] in enumerate(datasets):
-                yesno = "Y"
-                if not ALLflag:
-                    yesno = input(
-                            "DATASET {} of {} START? ALL/Y/N/STOP: "
-                            .format(i, len(datasets)))
-                    if yesno == "ALL":
-                        ALLflag = True
-                if yesno == "Y":
-                    print("USING {} DATASET, LEN {}".format(ds_name,
-                                                            len(ds(root))))
-                    model = get_model(names[0], weights=names[1])
-                    model.to(ca.TORCH_DEVICE)
-                    model.eval()
-                    test = None
-                    names.append(ds_name)
-                    out = model_create_equation(model, names, ds, res, rounds,
-                                                root=root, alldefault=ALLflag)
-                    test = {
-                        'dataset': ds_name,
-                        'ds_len': len(ds(root)),
-                        'test_output': out}
-                    reset_model_weights(model)
+                print("USING {} DATASET, LEN {}".format(ds_name,
+                                                        len(ds(root))))
+                model = get_model(runcfgs["model"],
+                                  weights=runcfgs["weights"])
+                model.to(ca.TORCH_DEVICE)
+                model.eval()
+                test = None
+                configs["ds_name"] = [ds_name]
+                out = model_create_equation(model, ds, configs, edits) 
+                test = {
+                    'dataset': ds_name,
+                    'ds_len': len(ds(root)),
+                    'test_output': out}
+                reset_model_weights(model)
 
-                    import shutil
-                    from pathlib import Path
-                    # remove runs directory that contains caches of models
-                    # as it affects model weight performance and changes
-                    # control
-                    # file is in src so go up one to dir and remove runs
-                    cache_path = Path(__file__).parent.resolve() / "runs"
+                import shutil
+                from pathlib import Path
+                # remove runs directory that contains caches of models
+                # as it affects model weight performance and changes
+                # control
+                # file is in src so go up one to dir and remove runs
+                cache_path = Path(__file__).parent.resolve() / "runs"
 
-                    if os.path.exists(cache_path):
-                        shutil.rmtree(cache_path)
+                if os.path.exists(cache_path):
+                    shutil.rmtree(cache_path)
 
-                    names.pop()
-                    tests.append(test)
-                    # just in case
-                    model = None
-                elif yesno == "STOP":
-                    break
+                configs["ds_name"].pop()
+                tests.append(test)
+                # just in case
+                model = None
 
                 if tests != []:
                     json.dump(tests, f, indent=4, cls=numpyencoder)
@@ -474,6 +464,7 @@ def model_test_batch(root, res, rounds, names, download=True, seed=0):
                 tests.pop()
 
 
+""" # deprecated
 def imagenet_test_batch(root, res, rounds, names, seed=0):
     from torchvision import datasets
     from pathlib import Path
@@ -500,3 +491,4 @@ def imagenet_test_batch(root, res, rounds, names, seed=0):
             json.dump([dct, tests], f, indent=4, cls=numpyencoder)
         else:
             json.dump(dct, f, indent=4, cls=numpyencoder)
+"""

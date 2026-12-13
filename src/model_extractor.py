@@ -44,10 +44,14 @@ def get_labels(names):
 
 
 # download all inbuilt datasets and construct them
-def download_data(dataset_root, res, download=True):
+def download_data(dataset_root, res, download=True, ds_names=[]):
     import inspect
     datasets_names = [ds for ds in datasets.__dict__.keys()
                       if inspect.isclass(datasets.__dict__[ds])]
+
+    if ds_names != []:
+        datasets_names = ds_names
+
     # multiple filters have to be done in seq because and is not short
     # circuiting
     ds_list = []

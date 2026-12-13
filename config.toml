@@ -1,0 +1,25 @@
+# p values for testing
+[pvalues]
+small = 0.005 
+mid = 0.01
+large = 0.05
+
+# constants for throughput and compute
+[consts]
+equiv_bound = 0.05 # same as p value large by default
+batch_size = 64 # works at 24GB of vRAM reduce or increase accordingly
+dl_workers = 4  # ditto
+
+# for running the program
+[run_params]
+res = 225 # resolution of model to use
+training_rounds = 1 # rounds of training before testing
+model = "resnet50" # model architecture
+weights = "IMAGENET1K_V1" # model weights
+loss = "CrossEntropyLoss" # loss function for model
+opti = "Adam" # optimizer of model
+seed = 1234 # seed, leave 0 for new seed
+train_on_imagenet_ds = false # train on manual dataset of imagenet, untested
+# download models for testing, not all need to be downloaded to run.
+download_models = false 
+dataset_root = "./datasets"

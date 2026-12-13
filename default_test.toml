@@ -1,0 +1,7 @@
+# here are global tests that you can check for in each dataset
+test_datasets = [] # leave empty for all
+# check if inbuilt gpu bsplines work same as scipy equivalent
+scipy_to_gpu_spline_acc = true,
+# this outputs a video of each feature 
+vid_output_of_pre_mertens = false, 
+

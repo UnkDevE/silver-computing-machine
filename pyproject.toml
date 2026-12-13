@@ -18,6 +18,7 @@ dependencies = [
     "scalene",
     "oct2py",
     "ffmpeg-python",
+    "toml"
 ]
 
 
