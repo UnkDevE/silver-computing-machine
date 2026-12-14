@@ -32,6 +32,7 @@ import src.training as tr
 import os
 import json
 
+
 def get_activations(model):
     hooks = {}
     for name, _ in model.named_modules():
@@ -55,11 +56,10 @@ def ttost_ind(x, y, delta):
     xystat = (stats.ttest_ind(x, y - delta, alternative='greater', axis=None),
               stats.ttest_ind(x, y + delta, alternative='less', axis=None))
 
-    pval = xystat[0].pvalue
-    if pval.max() < xystat[1].pvalue.max():
-        pval = xystat[1].pvalue
+    lh = stats.combine_pvalues(xystat[0])
+    rh = stats.combine_pvalues(xystat[1])
 
-    return stats.combine_pvalues(pval)
+    return [lh, rh]
 
 
 # rolls a 1D array
@@ -195,7 +195,6 @@ def product(xs):
     return out
 
 
-@torch.compile()
 def bspline_new_coeffs(bspline, feature, redist, class_out,
                        in_shape, n_samples=1):
 
@@ -294,7 +293,8 @@ def model_create_equation(model, dataset, config, edits):
                     ft_label, one_redist, ds_name))
 
                 bspline = bspline_new_coeffs(bspline, ft_label, one_redist,
-                                             class_outs, [in_shape, in_shape])
+                                             class_outs, [in_shape, in_shape],
+                                             n_samples=edit_samples)
 
                 label_eqvtest_ignore.append(ft_label)
                 redist.append(one_redist)
