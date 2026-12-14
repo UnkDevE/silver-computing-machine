@@ -83,15 +83,15 @@ def test_spline(bspline, dataset, samples, pval=0.005, equiv_bound=0.05,
                                 generator=ca.GENERATOR)
         loader = DataLoader(dataset, batch_size=samples,
                             sampler=sampler)
+        fast = []
+        slow = []
         for img, k in loader:
-            fast = fast_evaluator(img)
-            slow = slow_evaluator(img.numpy())
-            tests.append(stats.mannwhitneyu(slow, fast))
+            fast.append(fast_evaluator(img))
+            slow.append(slow_evaluator(img.numpy()))
 
-        if tests != []:
-            pval = stats.combine_pvalues(tests)
-            with open("spline_acc.json", "a+") as spf:
-                json.dump(pval, spf, cls=numpyencoder)
+        pval = stats.mannwhitneyu(fast, slow)
+        with open("spline_acc.json", "a+") as spf:
+            json.dump(pval, spf, cls=numpyencoder)
 
     fast_evaluator = bspline['gpu']
     for i in range(no_classes):
@@ -313,35 +313,26 @@ def model_create_equation(model, dataset, config, edits):
             test_model.eval()
 
             print("TESTING...")
-            ctrls, t_tests, cvst = [[], [], []]
-            ectrls, et_tests, ecvst = [[], [], []]
+            ctrls, tests, actuals = [[], [], []]
+            e_ctrls, e_tests, e_actuals = [[], [], []]
+
             for data, actual in test_loader:
                 data = data.float().to(ca.TORCH_DEVICE, non_blocking=True)
-
-                # find mean over batch
-                actual = actual.float().cpu().numpy()
-                ctrl = model(data).cpu().detach().numpy()
-                test = test_model(data).cpu().detach().numpy()
-
-                ctrl_t, test_t, tvsctrl = [None, None, None]
-                ctrl_t = stats.mannwhitneyu(ctrl, actual, axis=None)
-                test_t = stats.mannwhitneyu(test, actual, axis=None)
-                tvsctrl = stats.mannwhitneyu(test, ctrl, axis=None)
-
                 if any([np.argmax(actual) != label for label in
                         label_eqvtest_ignore]):
-                    ctrls.append(ctrl_t)
-                    t_tests.append(test_t)
-                    cvst.append(tvsctrl)
+                    actuals.append(actual.float().cpu().numpy())
+                    ctrls.append(np.argmax(model(data).cpu().detach().numpy()))
+                    tests.append(np.argmax(test_model(data).cpu().detach(
+                        ).numpy()))
                 else:
-                    ectrls.append(ctrl_t)
-                    et_tests.append(test_t)
-                    ecvst.append(tvsctrl)
-
-            # fischer method results in NaN so pearson is way to go
-            ctrl_t = stats.combine_pvalues(ctrls, method="pearson")
-            test_t = stats.combine_pvalues(t_tests, method="pearson")
-            tvsctrl = stats.combine_pvalues(cvst, method="pearson")
+                    e_actuals.append(actual.float().cpu().numpy())
+                    e_ctrls.append(np.argmax(model(data).cpu().detach().numpy(
+                        )))
+                    e_tests.append(np.argmax(test_model(data).cpu().detach(
+                        ).numpy()))
+            ctrl_t = stats.mannwhitneyu(ctrls, actual, axis=None)
+            test_t = stats.mannwhitneyu(tests, actual, axis=None)
+            tvsctrl = stats.mannwhitneyu(tests, ctrls, axis=None)
 
             print("EVAL VS ACT EQUIV:")
             print('{}'.format(ctrl_t))
@@ -358,9 +349,12 @@ def model_create_equation(model, dataset, config, edits):
                 }
 
             if label_eqvtest_ignore != []:
-                ectrl_t = stats.combine_pvalues(ectrls, method="pearson")
-                etest_t = stats.combine_pvalues(et_tests, method="pearson")
-                etvsctrl = stats.combine_pvalues(ecvst, method="pearson")
+                ectrl_t = stats.mannwhitneyu(e_ctrls, actuals,
+                                             method="pearson")
+                etest_t = stats.mannwhitneyu(e_ctrls, e_tests,
+                                             method="pearson")
+                etvsctrl = stats.mannwhitneyu(e_tests, e_ctrls,
+                                              method="pearson")
 
                 print("EDIT EVAL VS ACT EQUIV:")
                 print('{}'.format(ectrl_t))
