@@ -27,6 +27,7 @@ from scipy import stats
 
 import src.cech_algorithm as ca
 import src.model_extractor as me
+import src.meterns as mt
 import src.training as tr
 
 import os
@@ -63,10 +64,8 @@ def shifts(x, start):
 def test_spline(bspline, dataset, samples, pval=0.005, equiv_bound=0.05,
                 check_spline=False):
 
-    fast_evaluator = bspline['cpu']
-    slow_evaluator = None
-    if check_spline:
-        slow_evaluator = bspline['scipy']
+    mask = mt.HDRMaskTransform(device='cpu')
+    fast_evaluator = v2.Compose([bspline['cpu'], mask])
 
     # cheat to get class_to_idx as there is no standard of getting labels
     f_img, labels = dataset[0]
@@ -78,6 +77,7 @@ def test_spline(bspline, dataset, samples, pval=0.005, equiv_bound=0.05,
 
     from torch.utils.data import WeightedRandomSampler, RandomSampler
     if check_spline:
+        slow_evaluator = bspline['scipy']
         sampler = RandomSampler(dataset,
                                 num_samples=samples,
                                 generator=ca.GENERATOR)
@@ -85,15 +85,21 @@ def test_spline(bspline, dataset, samples, pval=0.005, equiv_bound=0.05,
                             sampler=sampler)
         fast = []
         slow = []
+        pvals = []
         for img, k in loader:
-            fast.append(fast_evaluator(img))
-            slow.append(slow_evaluator(img.numpy()))
+            fast = fast_evaluator(img).numpy()
+            slow = mask(torch.Tensor(
+                slow_evaluator(img.numpy()).reshape(-1, *img.shape))).numpy()
+            for i in range(len(fast)):
+                pvals.append(stats.mannwhitneyu(fast[i], slow[i], axis=None))
 
-        pval = stats.mannwhitneyu(fast, slow)
+        pval = '{}'.format(stats.combine_pvalues(pvals, method="pearson"))
         with open("spline_acc.json", "a+") as spf:
             json.dump(pval, spf, cls=numpyencoder)
 
-    fast_evaluator = bspline['gpu']
+    fast_evaluator = v2.Compose([bspline['gpu'],
+                                 mt.HDRMaskTransform()])
+
     for i in range(no_classes):
         class_weight = zero_weight
         class_weight[i] = 1.
@@ -318,54 +324,67 @@ def model_create_equation(model, dataset, config, edits):
 
             for data, actual in test_loader:
                 data = data.float().to(ca.TORCH_DEVICE, non_blocking=True)
+                actual = actual.float().cpu().detach().numpy()
+                ctrl = model(data).cpu().detach().numpy()
+                test = test_model(data).cpu().detach(
+                    ).numpy()
+
+                ctrl_t = stats.mannwhitneyu(ctrl, actual, axis=0,
+                                            method="pearson")
+                test_t = stats.mannwhitneyu(test, actual, axis=0,
+                                            method="pearson")
+                tvsctrl = stats.mannwhitneyu(test, ctrl, axis=0,
+                                             method="pearson")
+
                 if any([np.argmax(actual) != label for label in
                         label_eqvtest_ignore]):
-                    actuals.append(actual.float().cpu().numpy())
-                    ctrls.append(np.argmax(model(data).cpu().detach().numpy()))
-                    tests.append(np.argmax(test_model(data).cpu().detach(
-                        ).numpy()))
+                    ctrls.append(ctrl_t)
+                    tests.append(test_t)
+                    actuals.append(tvsctrl)
                 else:
-                    e_actuals.append(actual.float().cpu().numpy())
-                    e_ctrls.append(np.argmax(model(data).cpu().detach().numpy(
-                        )))
-                    e_tests.append(np.argmax(test_model(data).cpu().detach(
-                        ).numpy()))
-            ctrl_t = stats.mannwhitneyu(ctrls, actual, axis=None)
-            test_t = stats.mannwhitneyu(tests, actual, axis=None)
-            tvsctrl = stats.mannwhitneyu(tests, ctrls, axis=None)
+                    e_ctrls.append(ctrl_t)
+                    e_tests.append(test_t)
+                    e_actuals.append(tvsctrl)
+
+            ctrl = stats.combine_pvalues(ctrls)
+            test = stats.combine_pvalues(tests)
+            actual = stats.combine_pvalues(actuals)
 
             print("EVAL VS ACT EQUIV:")
-            print('{}'.format(ctrl_t))
+            print('{}'.format(ctrl))
             print("TEST VS ACT EQUIV:")
-            print('{}'.format(test_t))
+            print('{}'.format(test))
             print("TEST VS CTRL DIFF EQUIV:")
-            print('{}'.format(tvsctrl))
+            print('{}'.format(actual))
 
             test_dict = {
-                        'eval_pval': '{}'.format(ctrl_t[1]),
-                        'test_pval': '{}'.format(test_t[1]),
-                        'testvsctrl_pvalue': '{}'.format(tvsctrl[1]),
-                        'randomseed': int(torch.initial_seed())
+                        'eval_vs_actual_pvals': {}.format(ctrls),
+                        'test_vs_actuals_pvals': {}.format(tests),
+                        'test_vs_ctrl_pvals': {}.format(actuals),
+                        'comb_eval_vs_actual_pvals_pearson': '{}'.format(ctrl),
+                        'comb_test_vs_actual_pvals_pearson': '{}'.format(test),
+                        'comb_test_vs_ctrl_pvals_pearson': '{}'.format(actual),
+                        'random_seed': int(torch.initial_seed())
                 }
 
             if label_eqvtest_ignore != []:
-                ectrl_t = stats.mannwhitneyu(e_ctrls, actuals,
-                                             method="pearson")
-                etest_t = stats.mannwhitneyu(e_ctrls, e_tests,
-                                             method="pearson")
-                etvsctrl = stats.mannwhitneyu(e_tests, e_ctrls,
-                                              method="pearson")
+                e_ctrl = stats.combine_pvalues(e_ctrls)
+                e_test = stats.combine_pvalues(e_tests)
+                e_actual = stats.combine_pvalues(e_actuals)
 
                 print("EDIT EVAL VS ACT EQUIV:")
-                print('{}'.format(ectrl_t))
+                print('{}'.format(e_ctrl))
                 print("EDIT TEST VS ACT EQUIV")
-                print('{}'.format(etest_t))
+                print('{}'.format(e_test))
                 print("EDIT TEST VS CTRL DIFF EQUIV")
-                print('{}'.format(etvsctrl))
+                print('{}'.format(e_actual))
 
-                test_dict['edit_act_vs_equiv'] = ectrl_t
-                test_dict['edit_test_vs_act'] = etest_t
-                test_dict['edit_test_vs_ctrl'] = etvsctrl
+                test_dict['edit_act_vs_equiv_pvals'] = e_ctrls
+                test_dict['edit_test_vs_act_pvals'] = e_tests
+                test_dict['edit_test_vs_ctrl_pvals'] = e_actuals
+                test_dict['comb_edit_act_vs_equiv_pvals_pearson'] = e_ctrl
+                test_dict['comb_edit_test_vs_act_pvals_pearson'] = e_test
+                test_dict['comb_edit_test_vs_ctrl_pvals_pearson'] = e_actual
                 test_dict['redist_amounts'] = [
                         {"feature": a, "redist": b} for (a, b)
                         in zip(label_eqvtest_ignore, redist)

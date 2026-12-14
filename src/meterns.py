@@ -92,14 +92,14 @@ def normalize(imgs):
     return (imgs - imgs.mean(dim=0)) / imgs.std()
 
 
-def laplacian(img):
-    lap = torch.stack([LAP_KER for i in range(img.shape[1])]).unsqueeze(0).to(
-            ca.TORCH_DEVICE)
+def laplacian(img, device=ca.TORCH_DEVICE):
+    lap = torch.stack([LAP_KER for i in range(img.shape[0])]).unsqueeze(0).to(
+                      device)
     return F.conv2d(img, lap, stride=(1), padding='same', groups=1,
                     dilation=(1))
 
 
-class HDRMaskTransform(Transform):
+class HDRMaskTransform(torch.nn.Module):
     """Hdr resample the splined solved sample
 
     Args:
@@ -109,7 +109,7 @@ class HDRMaskTransform(Transform):
     # QUALITY MEASURES
     def quality(self, img):
         # use calculate second order deriviatives (laplacian) by autograd
-        contrast = laplacian(img)
+        contrast = laplacian(img, device=self.device)
         saturation = torch.std(img)
         # exposure algorithm is how close exp is to 0.5 in Guass curve
         exposure = torch.exp(-((img - 0.5) ** 2 / (SIGMA ** 2)))
@@ -150,14 +150,15 @@ class HDRMaskTransform(Transform):
 
         return normalize(image.sum(0))
 
-    def __init__(self, save_vid=False, names=[]):
+    def __init__(self, device=ca.TORCH_DEVICE, save_vid=False, names=[]):
+        self.device = device
         self.save_vid = save_vid
         self.names = names
         self.ds_count = 0
         super().__init__()
 
     # no params needed
-    def transform(self, imgs, _):
+    def forward(self, imgs):
         if self.save_vid:
             _tovid(imgs.detach().clone(),
                    "{}_{}".format("".join(self.names), self.ds_count),
@@ -165,26 +166,13 @@ class HDRMaskTransform(Transform):
             self.ds_count += 1
 
         # kernel has to be odd for guass to work
-        hdr = self.meterns(imgs, next_odd_if_even(len(imgs.shape)))
+        hdr = []
+        for img in imgs:
+            hdr.append(self.meterns(img.squeeze(),
+                                    next_odd_if_even(len(imgs.shape))))
         # no need for exposure times
         # isnan = torch.any(torch.isnan(hdr))
         # if isnan:
         #   print("HDR NaN: {}".format(isnan))
         #   breakpoint()
-        return hdr
-
-    def __call__(self, imgs):
-        if self.save_vid:
-            _tovid(imgs.detach().clone(),
-                   "{}_{}".format("".join(self.names), self.ds_count),
-                   imgs[0].shape[1], imgs[0].shape[2])
-            self.ds_count += 1
-
-        # kernel has to be odd for guass to work
-        hdr = self.meterns(imgs, next_odd_if_even(len(imgs.shape)))
-        # no need for exposure times
-        # isnan = torch.any(torch.isnan(hdr))
-        # if isnan:
-        #   print("HDR NaN: {}".format(isnan))
-        #   breakpoint()
-        return hdr
+        return torch.stack(hdr)

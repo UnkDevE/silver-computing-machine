@@ -30,7 +30,7 @@ import torch
 from torch.utils.data import DataLoader
 import torch.linalg as t_linalg
 from torch.utils.data import random_split, default_collate
-from torchvision.transforms.v2 import Transform, Compose
+from torchvision.transforms.v2 import Compose
 
 import scipy.linalg as linalg
 
@@ -70,8 +70,7 @@ def epoch(model, spline, runcfg, train, test, save_vid=False,
     loss_fn = get_class("torch.nn", runcfg["loss"])()
     opt = get_class("torch.optim", runcfg["opti"])(model.parameters())
     best_vloss = 1_000_000.
-    experiment = Compose([spline,
-                          HDRMaskTransform(save_vid=save_vid)])
+    experiment = Compose([spline, HDRMaskTransform(save_vid=save_vid)])
 
     def train_one_epoch(epoch_num):
         running_loss = 0.
@@ -279,7 +278,7 @@ def pointmatrix(uniq_knots, x, partial_spline, device=ca.TORCH_DEVICE):
 
     # using torch repeat to tile
     # cumsum here otherwise mem goes too big
-    out = torch.zeros_like(buckets).to(torch.float32)
+    out = torch.zeros_like(x).to(torch.float32)
 
     for nm in range(n_buckets - 1):
         mask = torch.where(buckets == nm, 1., 0.).squeeze()
@@ -287,7 +286,9 @@ def pointmatrix(uniq_knots, x, partial_spline, device=ca.TORCH_DEVICE):
         root = int(math.sqrt(k_ma.shape[0]))
         batch = mask.shape[0]
         k_ma = k_ma.tile(batch, divsor, divsor)
-        k_ma = k_ma.reshape(root, batch, root, *k_ma.shape[1:]).squeeze()
+        k_ma = k_ma.reshape(root, batch, root,
+                            *k_ma.shape[1:]).squeeze()
+
         out += sum(sum(k_ma * mask * x))
 
     return out
@@ -344,7 +345,7 @@ def find_coeff_knot_lookup(uniq_knots, x, partial_spline,
 
 
 # have spline evaluation drop in
-class FastSplineEvaluator(Transform):
+class FastSplineEvaluator(torch.nn.Module):
     # convert lot to torch tensor
     def __init__(self, spline, out_shape, device=ca.TORCH_DEVICE):
         tck = spline.tck
@@ -362,18 +363,22 @@ class FastSplineEvaluator(Transform):
         super().__init__()
 
     @torch.compile()
-    def transform(self, x, _):
-        ts = torch.stack([x.pow(n) for n in range(0, len(self.degree))])
-        tms = torch.stack([(1-x).pow(n) for n in range(0, len(self.degree))])
-        # torch transposing batched tensors is deprecated which causes this
-        # pita
-        Pt = ts * tms
-        Pt = torch.permute(Pt, [i for i in range(Pt.ndim - 1, -1, -1)])
-        Pt = Pt * self.bcoeffs
-        Pt = torch.permute(Pt, [i for i in range(Pt.ndim - 1, -1, -1)])
-        out = pointmatrix(self.uniq_knots, x, self.coeffs,
-                          device=self.device) * Pt
-        return out
+    def forward(self, xs):
+        outs = []
+        for x in xs:
+            ts = torch.stack([x.pow(n) for n in range(0, len(self.degree))])
+            tms = torch.stack([(1-x).pow(n) for n in range(0,
+                                                           len(self.degree))])
+            # torch transposing batched tensors is deprecated which causes this
+            # pita
+            Pt = ts * tms
+            Pt = torch.permute(Pt, [i for i in range(Pt.ndim - 1, -1, -1)])
+            Pt = Pt * self.bcoeffs
+            Pt = torch.permute(Pt, [i for i in range(Pt.ndim - 1, -1, -1)])
+            outs.append(pointmatrix(self.uniq_knots, x, self.coeffs,
+                                    device=self.device) * Pt)
+
+        return torch.stack(outs)
 
 
 def make_spline(sols):
