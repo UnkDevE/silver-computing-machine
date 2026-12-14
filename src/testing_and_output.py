@@ -287,13 +287,13 @@ def model_create_equation(model, dataset, config, edits):
                                         check_spline=check_spl)
 
             print("FEATURES NO: {}".format(len(class_outs)))
-            for featdict in ds_edits[0]["redist_edits"]:
-                ft_label = featdict["features"]
+            for featdict in ds_edits:
+                ft_label = featdict["feature"]
                 one_redist = featdict["redist"]
                 print("REDISTRIBUTING FEATURE {} WITH MUL {} ON {}".format(
-                    ft_label, redist, ds_name))
+                    ft_label, one_redist, ds_name))
 
-                bspline = bspline_new_coeffs(bspline, ft_label, redist,
+                bspline = bspline_new_coeffs(bspline, ft_label, one_redist,
                                              class_outs, [in_shape, in_shape])
 
                 label_eqvtest_ignore.append(ft_label)

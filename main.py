@@ -42,7 +42,6 @@ if __name__ == "__main__":
     if len(sys.argv) >= 3:
         config = {}
         edits = {}
-        print(sys.argv)
         try:
             config = toml.load(sys.argv[1])
             edits = toml.load(sys.argv[2])
@@ -52,7 +51,6 @@ if __name__ == "__main__":
             print(MAN_STR)
             exit()
 
-        print(edits)
         # for reproduciblity purposes
         if config["run_params"]["seed"] != 0:
             GENERATOR_SEED = config["run_params"]["seed"]
