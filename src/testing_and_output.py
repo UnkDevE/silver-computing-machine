@@ -52,31 +52,12 @@ def reset_model_weights(layer):
                 reset_model_weights(child)
 
 
-def ttost_ind(x, y, delta):
-    xystat = (stats.ttest_ind(x, y - delta, alternative='greater', axis=None),
-              stats.ttest_ind(x, y + delta, alternative='less', axis=None))
-
-    lh = stats.combine_pvalues(xystat[0])
-    rh = stats.combine_pvalues(xystat[1])
-
-    return [lh, rh]
-
-
 # rolls a 1D array
 def shifts(x, start):
     y = np.zeros([x.shape[0], *x.shape])
     for i in range(-start, x.shape[0] - start):
         y[i] = np.roll(x, i)
     return np.array(y)
-
-
-def test_pval(control, predict, pvalue, equiv_bound):
-    if np.any(stats.kstest(control, predict).pvalue > pvalue):
-        test = stats.mannwhitneyu(control, predict, axis=None)
-    else:
-        test = ttost_ind(control, predict, equiv_bound)
-
-    return test
 
 
 def test_spline(bspline, dataset, samples, pval=0.005, equiv_bound=0.05,
@@ -105,7 +86,7 @@ def test_spline(bspline, dataset, samples, pval=0.005, equiv_bound=0.05,
         for img, k in loader:
             fast = fast_evaluator(img)
             slow = slow_evaluator(img.numpy())
-            tests.append(test_pval(slow, fast, pval, equiv_bound))
+            tests.append(stats.mannwhitneyu(slow, fast))
 
         if tests != []:
             pval = stats.combine_pvalues(tests)
@@ -343,14 +324,9 @@ def model_create_equation(model, dataset, config, edits):
                 test = test_model(data).cpu().detach().numpy()
 
                 ctrl_t, test_t, tvsctrl = [None, None, None]
-                if np.any(stats.kstest(test, ctrl).pvalue > PVALUE):
-                    ctrl_t = stats.mannwhitneyu(ctrl, actual, axis=None)
-                    test_t = stats.mannwhitneyu(test, actual, axis=None)
-                    tvsctrl = stats.mannwhitneyu(test, ctrl, axis=None)
-                else:
-                    ctrl_t = ttost_ind(ctrl, actual, EQUIVALENCE_BOUND)
-                    test_t = ttost_ind(test, actual, EQUIVALENCE_BOUND)
-                    tvsctrl = ttost_ind(test, ctrl, EQUIVALENCE_BOUND)
+                ctrl_t = stats.mannwhitneyu(ctrl, actual, axis=None)
+                test_t = stats.mannwhitneyu(test, actual, axis=None)
+                tvsctrl = stats.mannwhitneyu(test, ctrl, axis=None)
 
                 if any([np.argmax(actual) != label for label in
                         label_eqvtest_ignore]):
@@ -362,9 +338,10 @@ def model_create_equation(model, dataset, config, edits):
                     et_tests.append(test_t)
                     ecvst.append(tvsctrl)
 
-            ctrl_t = stats.combine_pvalues(ctrls)
-            test_t = stats.combine_pvalues(t_tests)
-            tvsctrl = stats.combine_pvalues(cvst)
+            # fischer method results in NaN so pearson is way to go
+            ctrl_t = stats.combine_pvalues(ctrls, method="pearson")
+            test_t = stats.combine_pvalues(t_tests, method="pearson")
+            tvsctrl = stats.combine_pvalues(cvst, method="pearson")
 
             print("EVAL VS ACT EQUIV:")
             print('{}'.format(ctrl_t))
@@ -381,9 +358,9 @@ def model_create_equation(model, dataset, config, edits):
                 }
 
             if label_eqvtest_ignore != []:
-                ectrl_t = stats.combine_pvalues(ectrls)
-                etest_t = stats.combine_pvalues(et_tests)
-                etvsctrl = stats.combine_pvalues(ecvst)
+                ectrl_t = stats.combine_pvalues(ectrls, method="pearson")
+                etest_t = stats.combine_pvalues(et_tests, method="pearson")
+                etvsctrl = stats.combine_pvalues(ecvst, method="pearson")
 
                 print("EDIT EVAL VS ACT EQUIV:")
                 print('{}'.format(ectrl_t))
