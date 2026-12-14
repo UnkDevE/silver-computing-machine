@@ -1,7 +1,23 @@
-# here are global tests that you can check for in each dataset
-test_datasets = [] # leave empty for all
+# Here are global tests that you can check for in each dataset
+# if specified uses dataset name and looks it up, downloads it and adds it 
+# to dataset pool. If left empty will find ALL downloaded datasets possible to 
+# download from torchvision or simply will look in root directory and use all 
+# and datasets there.
+test_datasets = ["caltech101"]
 # check if inbuilt gpu bsplines work same as scipy equivalent
-scipy_to_gpu_spline_acc = true,
-# this outputs a video of each feature 
-vid_output_of_pre_mertens = false, 
+scipy_to_gpu_spline_acc = true
+# this outputs a video of each feature is clunky and uses ffmpeg hasn't been
+# tested for a long time needs work.
+vid_output_of_pre_mertens = false 
 
+# these are the edits that change the weights of the model to test for
+# whether you can remove parts of the model without losing equivalence from
+# the control model
+# can have multiple edits for each dataset
+[[redist_edits]]
+# dataset name to edit must be exact to dataset name on test_datasets
+dataset = "caltech101" 
+# feature id to edit
+feature = 0
+# multiplier to redistribute weights of said feature 
+redist = 0.0

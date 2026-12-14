@@ -28,16 +28,9 @@ from scipy import stats
 import src.cech_algorithm as ca
 import src.model_extractor as me
 import src.training as tr
-from src.training import BATCH_SIZE
 
 import os
 import json
-
-PVALUE_SMALL = 0.005
-PVALUE_MID = 0.01
-PVALUE_LARGE = 0.05
-EQUIVALENCE_BOUND = 0.05
-
 
 def get_activations(model):
     hooks = {}
@@ -77,16 +70,16 @@ def shifts(x, start):
     return np.array(y)
 
 
-def test_pval(control, predict):
-    if np.any(stats.kstest(control, predict).pvalue > PVALUE_SMALL):
+def test_pval(control, predict, pvalue, equiv_bound):
+    if np.any(stats.kstest(control, predict).pvalue > pvalue):
         test = stats.mannwhitneyu(control, predict, axis=None)
     else:
-        test = ttost_ind(control, predict, EQUIVALENCE_BOUND)
+        test = ttost_ind(control, predict, equiv_bound)
 
     return test
 
 
-def test_spline(bspline, dataset, samples,
+def test_spline(bspline, dataset, samples, pval=0.005, equiv_bound=0.05,
                 check_spline=False):
 
     fast_evaluator = bspline['cpu']
@@ -112,7 +105,7 @@ def test_spline(bspline, dataset, samples,
         for img, k in loader:
             fast = fast_evaluator(img)
             slow = slow_evaluator(img.numpy())
-            tests.append(test_pval(slow, fast))
+            tests.append(test_pval(slow, fast, pval, equiv_bound))
 
         if tests != []:
             pval = stats.combine_pvalues(tests)
@@ -229,6 +222,13 @@ def model_create_equation(model, dataset, config, edits):
     root = runcfg["dataset_root"]
     in_shape = runcfg["res"]
     test_rounds = runcfg["training_rounds"]
+    spline_samples = runcfg["spline_test_samples"]
+    edit_samples = runcfg["edit_spline_samples"]
+
+    PVALUE = config["consts"]["pvalue"]
+    EQUIVALENCE_BOUND = config["consts"]["equiv_bound"]
+    BATCH_SIZE = config["consts"]["batch_size"]
+
     # check optional args
     # create prerequisites
     base_transform = [v2.ToImage(),
@@ -269,27 +269,35 @@ def model_create_equation(model, dataset, config, edits):
             layers)
 
         # set a label for equiv testing to ignore if edits go through
-        label_eqvtest_ignore = -1
-        redist = 0.0
+        label_eqvtest_ignore = []
+        redist = []
 
         bspline = tr.make_spline(sols[-1])
-        check_spl = True if "Y" == input(
-                "TEST SPLINE2SPLINE ACC Y/N:") else False
+        ds_name = config["ds_name"][-1]
+        ds_edits = [e for e in edits["redist_edits"]
+                    if ds_name == e["dataset"]]
 
-        _, class_out = test_spline(bspline, dataset_train, 1,
-                                   check_spline=check_spl)
+        if ds_edits != []:
+            check_spl = edits["scipy_to_gpu_spline_acc"]
+            vidout_yn = edits["vid_output_of_pre_mertens"]
 
-        vidout_yn = ("Y" == input("VIDEO OUTPUT OF DS PRE-MERTENS Y/N:"))
-        edit_yn = input("EDIT Y/N:")
-        if edit_yn == "Y":
-            _, class_outs = test_spline(bspline, dataset_train, 5,
-                                        check_spline=False)
-            print("FEATURES NO: {}".format(len(class_out)))
-            ft_label = int(input("ENTER NTH LABEL WEIGHT EDIT: "))
-            redist = float(input("REDISTRIBUTION WEIGHT FLOAT ADDED:"))
-            bspline = bspline_new_coeffs(bspline, ft_label, redist,
-                                         class_outs, [in_shape, in_shape])
-            label_eqvtest_ignore = ft_label
+            _, class_outs = test_spline(bspline, dataset_train, spline_samples,
+                                        pval=PVALUE,
+                                        equiv_bound=EQUIVALENCE_BOUND,
+                                        check_spline=check_spl)
+
+            print("FEATURES NO: {}".format(len(class_outs)))
+            for featdict in ds_edits[0]["redist_edits"]:
+                ft_label = featdict["features"]
+                one_redist = featdict["redist"]
+                print("REDISTRIBUTING FEATURE {} WITH MUL {} ON {}".format(
+                    ft_label, redist, ds_name))
+
+                bspline = bspline_new_coeffs(bspline, ft_label, redist,
+                                             class_outs, [in_shape, in_shape])
+
+                label_eqvtest_ignore.append(ft_label)
+                redist.append(one_redist)
         else:
             bspline = tr.make_spline(sols[-1])
 
@@ -335,7 +343,7 @@ def model_create_equation(model, dataset, config, edits):
                 test = test_model(data).cpu().detach().numpy()
 
                 ctrl_t, test_t, tvsctrl = [None, None, None]
-                if np.any(stats.kstest(test, ctrl).pvalue > PVALUE_SMALL):
+                if np.any(stats.kstest(test, ctrl).pvalue > PVALUE):
                     ctrl_t = stats.mannwhitneyu(ctrl, actual, axis=None)
                     test_t = stats.mannwhitneyu(test, actual, axis=None)
                     tvsctrl = stats.mannwhitneyu(test, ctrl, axis=None)
@@ -344,7 +352,8 @@ def model_create_equation(model, dataset, config, edits):
                     test_t = ttost_ind(test, actual, EQUIVALENCE_BOUND)
                     tvsctrl = ttost_ind(test, ctrl, EQUIVALENCE_BOUND)
 
-                if np.argmax(actual) != label_eqvtest_ignore:
+                if any([np.argmax(actual) != label for label in
+                        label_eqvtest_ignore]):
                     ctrls.append(ctrl_t)
                     t_tests.append(test_t)
                     cvst.append(tvsctrl)
@@ -371,7 +380,7 @@ def model_create_equation(model, dataset, config, edits):
                         'randomseed': int(torch.initial_seed())
                 }
 
-            if label_eqvtest_ignore != -1:
+            if label_eqvtest_ignore != []:
                 ectrl_t = stats.combine_pvalues(ectrls)
                 etest_t = stats.combine_pvalues(et_tests)
                 etvsctrl = stats.combine_pvalues(ecvst)
@@ -386,7 +395,10 @@ def model_create_equation(model, dataset, config, edits):
                 test_dict['edit_act_vs_equiv'] = ectrl_t
                 test_dict['edit_test_vs_act'] = etest_t
                 test_dict['edit_test_vs_ctrl'] = etvsctrl
-                test_dict['redist_amount'] = redist
+                test_dict['redist_amounts'] = [
+                        {"feature": a, "redist": b} for (a, b)
+                        in zip(label_eqvtest_ignore, redist)
+                        ]
 
             tests.append(test_dict)
             # clean up
@@ -411,7 +423,7 @@ class numpyencoder(json.JSONEncoder):
             return super(numpyencoder, self).default(obj)
 
 
-def model_test_batch(configs, edits):
+def model_test_batch(configs, edits, list_ds=False):
     runcfgs = configs["run_params"]
     download = runcfgs["download_models"]
     res = runcfgs["res"]
@@ -419,9 +431,15 @@ def model_test_batch(configs, edits):
     datasets = me.download_data(root, res, download=download,
                                 ds_names=edits["test_datasets"])
     tests = []
+    if list_ds:
+        for ds_name, _ in datasets:
+            print("DATASET {} in {}".format(ds_name, root))
+        exit()
 
     with open("test_output.json", "a+") as f:
-        json.dump({'ran_with_parameters': configs}, f, indent=4)
+        json.dump({'ran_with_parameters': configs, "ran_with_edits": edits},
+                  f, indent=4)
+        configs["ds_name"] = []
         try:
             for i, [ds_name, ds] in enumerate(datasets):
                 print("USING {} DATASET, LEN {}".format(ds_name,
@@ -431,8 +449,8 @@ def model_test_batch(configs, edits):
                 model.to(ca.TORCH_DEVICE)
                 model.eval()
                 test = None
-                configs["ds_name"] = [ds_name]
-                out = model_create_equation(model, ds, configs, edits) 
+                configs["ds_name"].append(ds_name)
+                out = model_create_equation(model, ds, configs, edits)
                 test = {
                     'dataset': ds_name,
                     'ds_len': len(ds(root)),

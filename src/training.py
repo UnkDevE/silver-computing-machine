@@ -61,7 +61,11 @@ def get_class(module, classname):
     return getattr(importlib.import_module(module), classname)
 
 
-def epoch(model, spline, epochs, runcfg, train, test, save_vid=False):
+def epoch(model, spline, runcfg, train, test, save_vid=False,
+          batch_size=BATCH_SIZE):
+
+    epochs = runcfg['epochs']
+
     # init writer loss and opt
     loss_fn = get_class("torch.nn", runcfg["loss"])()
     opt = get_class("torch.optim", runcfg["opti"])(model.parameters())
@@ -207,7 +211,8 @@ def collate_fn(batch):
 
 # PYTORCH CODE ONLY
 def interpolate_model_train(model, train, step, bspline, config,
-                            save_vid=False):
+                            save_vid=False, batch_size=BATCH_SIZE,
+                            dl_workers=DL_WORKERS):
 
     print("STEP {}".format(step))
     # setup for training loop
@@ -218,15 +223,16 @@ def interpolate_model_train(model, train, step, bspline, config,
     # collation
     train_s = DataLoader(train_s,
                          pin_memory=True,  # persistent_workers=True,
-                         batch_size=BATCH_SIZE, num_workers=DL_WORKERS,
+                         batch_size=batch_size, num_workers=dl_workers,
                          worker_init_fn=seed_worker, collate_fn=collate_fn)
 
     test_s = DataLoader(test_s, pin_memory=True,  # persistent_workers=True,
-                        batch_size=BATCH_SIZE, num_workers=DL_WORKERS,
+                        batch_size=batch_size, num_workers=dl_workers,
                         worker_init_fn=seed_worker, collate_fn=collate_fn)
 
     # training loop
-    epoch(model, bspline, 5, config, train_s, test_s, save_vid)
+    epoch(model, bspline, config, train_s, test_s, save_vid=False,
+          batch_size=batch_size)
 
     return model
 
