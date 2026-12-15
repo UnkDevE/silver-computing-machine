@@ -329,12 +329,9 @@ def model_create_equation(model, dataset, config, edits):
                 test = test_model(data).cpu().detach(
                     ).numpy()
 
-                ctrl_t = stats.mannwhitneyu(ctrl, actual, axis=0,
-                                            method="pearson")
-                test_t = stats.mannwhitneyu(test, actual, axis=0,
-                                            method="pearson")
-                tvsctrl = stats.mannwhitneyu(test, ctrl, axis=0,
-                                             method="pearson")
+                ctrl_t = stats.mannwhitneyu(ctrl, actual, axis=0)
+                test_t = stats.mannwhitneyu(test, actual, axis=0)
+                tvsctrl = stats.mannwhitneyu(test, ctrl, axis=0)
 
                 if any([np.argmax(actual) != label for label in
                         label_eqvtest_ignore]):
@@ -346,9 +343,9 @@ def model_create_equation(model, dataset, config, edits):
                     e_tests.append(test_t)
                     e_actuals.append(tvsctrl)
 
-            ctrl = stats.combine_pvalues(ctrls)
-            test = stats.combine_pvalues(tests)
-            actual = stats.combine_pvalues(actuals)
+            ctrl = stats.combine_pvalues(ctrls, method="pearson")
+            test = stats.combine_pvalues(tests, method="pearson")
+            actual = stats.combine_pvalues(actuals, method="pearson")
 
             print("EVAL VS ACT EQUIV:")
             print('{}'.format(ctrl))
@@ -358,9 +355,9 @@ def model_create_equation(model, dataset, config, edits):
             print('{}'.format(actual))
 
             test_dict = {
-                        'eval_vs_actual_pvals': {}.format(ctrls),
-                        'test_vs_actuals_pvals': {}.format(tests),
-                        'test_vs_ctrl_pvals': {}.format(actuals),
+                        'eval_vs_actual_pvals': '{}'.format(ctrls),
+                        'test_vs_actuals_pvals': '{}'.format(tests),
+                        'test_vs_ctrl_pvals': '{}'.format(actuals),
                         'comb_eval_vs_actual_pvals_pearson': '{}'.format(ctrl),
                         'comb_test_vs_actual_pvals_pearson': '{}'.format(test),
                         'comb_test_vs_ctrl_pvals_pearson': '{}'.format(actual),
@@ -368,9 +365,9 @@ def model_create_equation(model, dataset, config, edits):
                 }
 
             if label_eqvtest_ignore != []:
-                e_ctrl = stats.combine_pvalues(e_ctrls)
-                e_test = stats.combine_pvalues(e_tests)
-                e_actual = stats.combine_pvalues(e_actuals)
+                e_ctrl = stats.combine_pvalues(e_ctrls, method="pearson")
+                e_test = stats.combine_pvalues(e_tests, method="pearson")
+                e_actual = stats.combine_pvalues(e_actuals, method="pearson")
 
                 print("EDIT EVAL VS ACT EQUIV:")
                 print('{}'.format(e_ctrl))
