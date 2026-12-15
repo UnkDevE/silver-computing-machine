@@ -1,0 +1,1 @@
+"SignificanceResult(statistic=array([        nan, -0.00016868], dtype=float32), pvalue=array([          nan, 3.5564787e-23], dtype=float32))""SignificanceResult(statistic=array([       nan, -1.8013328], dtype=float32), pvalue=array([       nan, 0.00235154], dtype=float32))"

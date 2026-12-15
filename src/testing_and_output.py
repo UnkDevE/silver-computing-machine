@@ -333,6 +333,10 @@ def model_create_equation(model, dataset, config, edits):
                 test_t = stats.mannwhitneyu(test, actual, axis=0)
                 tvsctrl = stats.mannwhitneyu(test, ctrl, axis=0)
 
+                ctrl_t = stats.combine_pvalues(ctrl_t, method="pearson")
+                test_t = stats.combine_pvalues(test_t, method="pearson")
+                tvsctrl = stats.combine_pvalues(tvsctrl, method="pearson")
+
                 if any([np.argmax(actual) != label for label in
                         label_eqvtest_ignore]):
                     ctrls.append(ctrl_t)
