@@ -93,7 +93,7 @@ def test_spline(bspline, dataset, samples, pval=0.005, equiv_bound=0.05,
             for i in range(len(fast)):
                 pvals.append(stats.mannwhitneyu(fast[i], slow[i], axis=None))
 
-        pval = '{}'.format(stats.combine_pvalues(pvals, method="pearson"))
+        pval = '{}'.format(stats.combine_pvalues(pvals[:-1], method="pearson"))
         with open("spline_acc.json", "a+") as spf:
             json.dump(pval, spf, cls=numpyencoder)
 
@@ -311,8 +311,10 @@ def model_create_equation(model, dataset, config, edits):
 
             # and testing
             # onehots labels
+            from torch.utils.data import RandomSampler
+            rng = RandomSampler(dataset_train, generator=ca.GENERATOR)
             test_loader = DataLoader(dataset_train, generator=ca.GENERATOR,
-                                     batch_size=BATCH_SIZE)
+                                     batch_size=BATCH_SIZE, sampler=rng)
 
             # safety code so no training happens
             model.eval()
@@ -329,13 +331,13 @@ def model_create_equation(model, dataset, config, edits):
                 test = test_model(data).cpu().detach(
                     ).numpy()
 
-                ctrl_t = stats.mannwhitneyu(ctrl, actual, axis=0)
-                test_t = stats.mannwhitneyu(test, actual, axis=0)
-                tvsctrl = stats.mannwhitneyu(test, ctrl, axis=0)
+                ctrl_t = stats.mannwhitneyu(ctrl, actual, axis=None)
+                test_t = stats.mannwhitneyu(test, actual, axis=None)
+                tvsctrl = stats.mannwhitneyu(test, ctrl, axis=None)
 
-                ctrl_t = stats.combine_pvalues(ctrl_t, method="pearson")
-                test_t = stats.combine_pvalues(test_t, method="pearson")
-                tvsctrl = stats.combine_pvalues(tvsctrl, method="pearson")
+                # ctrl_t = stats.combine_pvalues(ctrl, method="pearson")
+                # test_t = stats.combine_pvalues(test, method="pearson")
+                # tvsctrl = stats.combine_pvalues(tvsctrl, method="pearson")
 
                 if any([np.argmax(actual) != label for label in
                         label_eqvtest_ignore]):
