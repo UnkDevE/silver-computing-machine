@@ -275,6 +275,7 @@ def pointmatrix(uniq_knots, x, partial_spline, device=ca.TORCH_DEVICE):
                             for i in range(sq_shape)]).to(torch.int32)
 
     divsor = x.shape[2] // sq_shape
+    batch = buckets[0].shape[0]
 
     # using torch repeat to tile
     # cumsum here otherwise mem goes too big
@@ -284,12 +285,11 @@ def pointmatrix(uniq_knots, x, partial_spline, device=ca.TORCH_DEVICE):
         mask = torch.where(buckets == nm, 1., 0.).squeeze()
         k_ma = sum([kernels[nm][ker_mask[n]] for n in range(sq_shape)])
         root = int(math.sqrt(k_ma.shape[0]))
-        batch = mask.shape[0]
         k_ma = k_ma.tile(batch, divsor, divsor)
         k_ma = k_ma.reshape(root, batch, root,
                             *k_ma.shape[1:]).squeeze()
 
-        out += sum(sum(k_ma * mask * x))
+        out += torch.sum(k_ma * mask * x, 0, 1)
 
     return out
 
@@ -319,26 +319,31 @@ def find_coeff_knot_lookup(uniq_knots, x, partial_spline,
     # cumsum here otherwise mem goes too big
     out = torch.zeros_like(partial_spline).to(torch.float32)
     out = torch.ravel(out)
+    out_len = product(out.shape)
 
     divsor = x.shape[2] // sq_shape
+    batch = buckets[0].shape[0]
+    ker_shape = kernels[0][ker_mask[0]].shape
+    root = int(math.sqrt(ker_shape.shape[0]))
+    # pre compute tiling index
+    idx_ma = torch.arange(product(ker_shape)).reshape(*ker_shape) + 1
+    # arange is on cpu
+    idx_ma = idx_ma.to(device)
+    idx_ma = idx_ma.tile(batch, divsor, divsor)
+    idx_ma = idx_ma.reshape(-1, root, batch, root,
+                            *idx_ma.shape[2:]).squeeze()
+
     for nm in range(n_buckets - 1):
         mask = torch.where(buckets == nm, 1., 0.).squeeze()
         k_ma = torch.stack([kernels[nm][ker_mask[n]] for n in range(sq_shape)])
-        batch = mask.shape[0]
-        root = int(math.sqrt(k_ma.shape[0]))
-        idx_ma = torch.arange(product(k_ma.shape)).reshape(*k_ma.shape) + 1
-        # arange is on cpu
-        idx_ma = idx_ma.to(device)
-        idx_ma = idx_ma.tile(batch, divsor, divsor)
-        idx_ma = idx_ma.reshape(-1, root, batch, root,
-                                *idx_ma.shape[2:]).squeeze()
         tiler = k_ma.tile(batch, divsor, divsor)
         tiler = tiler.reshape(-1, root, batch, root, *tiler.shape[2:]
                               ).squeeze()
         sup_out = tiler * mask
+
         for n in range(product(k_ma.shape)):
-            sup_wh = torch.where(idx_ma == n, 1., 0.) * sup_out
-            out[n % product(out.shape)] += sum(sup_wh[sup_wh != 0])
+            sup_wh = torch.where(idx_ma == n+1, 1., 0.) * sup_out
+            out[n % out_len] += torch.sum(sup_wh[sup_wh != 0], 0)
 
     out = out.reshape(*partial_spline.shape)
     return out
