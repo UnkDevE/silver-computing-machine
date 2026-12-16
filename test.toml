@@ -4,7 +4,7 @@
 # download from torchvision or simply will look in root directory and use all and datasets there.
 test_datasets = ["Caltech101"]
 # check if inbuilt gpu bsplines work same as scipy equivalent
-scipy_to_gpu_spline_acc = true
+scipy_to_gpu_spline_acc = true 
 # this outputs a video of each feature is clunky and uses ffmpeg hasn't been
 # tested for a long time needs work.
 vid_output_of_pre_mertens = false 

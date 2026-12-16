@@ -22,7 +22,7 @@ import matplotlib.pyplot as plt
 import torch
 from torchvision.models import get_model
 from torchvision.transforms import v2
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, RandomSampler, WeightedRandomSampler
 from scipy import stats
 
 import src.cech_algorithm as ca
@@ -62,65 +62,37 @@ def shifts(x, start):
 
 
 def test_spline(bspline, dataset, samples, pval=0.005, equiv_bound=0.05,
-                check_spline=False):
+                batch_size=64,):
 
     mask = mt.HDRMaskTransform(device='cpu')
     fast_evaluator = v2.Compose([bspline['cpu'], mask])
 
     # cheat to get class_to_idx as there is no standard of getting labels
-    f_img, labels = dataset[0]
-    no_classes = len(labels)
 
-    class_outs = []
-    tests = []
-    zero_weight = np.zeros_like(labels)
 
-    from torch.utils.data import WeightedRandomSampler, RandomSampler
-    if check_spline:
-        slow_evaluator = bspline['scipy']
-        sampler = RandomSampler(dataset,
-                                num_samples=samples,
-                                generator=ca.GENERATOR)
-        loader = DataLoader(dataset, batch_size=samples,
-                            sampler=sampler)
-        fast = []
-        slow = []
-        pvals = []
-        for img, k in loader:
-            fast = fast_evaluator(img).numpy()
-            slow = mask(torch.Tensor(
-                slow_evaluator(img.numpy()).reshape(-1, *img.shape))).numpy()
-            for i in range(len(fast)):
-                pvals.append(stats.mannwhitneyu(fast[i], slow[i], axis=None))
+    slow_evaluator = bspline['scipy']
+    sampler = RandomSampler(dataset,
+                            num_samples=batch_size,
+                            generator=ca.GENERATOR)
+    loader = DataLoader(dataset, batch_size=batch_size,
+                        sampler=sampler)
+    fast = []
+    slow = []
+    pvals = []
 
-        pval = '{}'.format(stats.combine_pvalues(pvals[:-1], method="pearson"))
-        with open("spline_acc.json", "a+") as spf:
-            json.dump(pval, spf, cls=numpyencoder)
+    for img, k in loader:
+        fast = fast_evaluator(img).numpy()
+        slow = mask(torch.Tensor(
+            slow_evaluator(img.numpy()).reshape(-1, *img.shape))).numpy()
+        for i in range(len(fast)-1):
+            pvals.append(stats.mannwhitneyu(fast[i], slow[i], axis=None))
 
-    fast_evaluator = v2.Compose([bspline['gpu'],
-                                 mt.HDRMaskTransform()])
+    pval = '{}'.format(stats.combine_pvalues(pvals[:-1], method="pearson"))
 
-    for i in range(no_classes):
-        class_weight = zero_weight
-        class_weight[i] = 1.
-        sampler = WeightedRandomSampler(class_weight,
-                                        samples,
-                                        generator=ca.GENERATOR,
-                                        replacement=False
-                                        )
-        loader = DataLoader(dataset, batch_size=samples,
-                            sampler=sampler)
+    with open("spline_acc.json", "a+") as spf:
+        json.dump(pval, spf, cls=numpyencoder)
 
-        outs = []
-        for img, k in loader:
-            img_gpu = img.to(ca.TORCH_DEVICE, non_blocking=True)
-            fast = fast_evaluator(img_gpu)
-            outs.append(fast.cpu())
-
-        outs = torch.stack(outs).squeeze()
-        class_outs.append((i, outs))
-
-    return tests, class_outs
+    return True
 
 
 def draw_spline(name, bspline, dataset, class_outs):
@@ -182,24 +154,32 @@ def product(xs):
     return out
 
 
-def bspline_new_coeffs(bspline, feature, redist, class_out,
+def bspline_new_coeffs(bspline, feature, redist, dataset,
                        in_shape, n_samples=1):
 
-    ds = class_out[feature][1]
-    gen = np.random.default_rng(seed=int(torch.initial_seed()))
-    samples = gen.choice(ds, size=n_samples)
-    to_avg = []
-    # this is too slow
-    for x in samples:
-        x = torch.Tensor(x).to(ca.TORCH_DEVICE)
-        to_avg.append(tr.find_coeff_knot_lookup(bspline['gpu'].uniq_knots, x,
-                                                bspline['gpu'].coeffs).cpu(
-                                                    ).numpy())
+    class_weight = np.zeros(len(dataset[0][1]))
+    class_weight[feature] = 1.0
 
-    avg_mask = torch.Tensor(np.ceil(np.average(np.stack(to_avg), axis=0)))
-    mask = avg_mask.to(ca.TORCH_DEVICE, dtype=torch.bool)
+    sampler = WeightedRandomSampler(class_weight,
+                                    n_samples,
+                                    generator=ca.GENERATOR,
+                                    replacement=False
+                                    )
 
-    bspline['gpu'].coeffs[mask] *= redist
+    loader = DataLoader(dataset, batch_size=n_samples,
+                        sampler=sampler, pin_memory=True)
+
+    mask = mt.HDRMaskTransform(device='cpu')
+    fast_evaluator = v2.Compose([bspline['cpu'], mask])
+
+    for img, k in loader:
+        x = fast_evaluator(img)
+        x = x.to(ca.TORCH_DEVICE, non_blocking=True)
+        to_mask = tr.find_coeff_knot_lookup(bspline['gpu'].uniq_knots, x,
+                                            bspline['gpu'].coeffs)
+
+        bspline['gpu'].coeffs[to_mask] *= redist
+
     return bspline
 
 
@@ -267,12 +247,12 @@ def model_create_equation(model, dataset, config, edits):
             check_spl = edits["scipy_to_gpu_spline_acc"]
             vidout_yn = edits["vid_output_of_pre_mertens"]
 
-            _, class_outs = test_spline(bspline, dataset_train, spline_samples,
-                                        pval=PVALUE,
-                                        equiv_bound=EQUIVALENCE_BOUND,
-                                        check_spline=check_spl)
+            if check_spl:
+                test_spline(bspline, dataset_train, spline_samples,
+                            batch_size=BATCH_SIZE,
+                            pval=PVALUE,
+                            equiv_bound=EQUIVALENCE_BOUND)
 
-            print("FEATURES NO: {}".format(len(class_outs)))
             for featdict in ds_edits:
                 ft_label = featdict["feature"]
                 one_redist = featdict["redist"]
@@ -280,7 +260,8 @@ def model_create_equation(model, dataset, config, edits):
                     ft_label, one_redist, ds_name))
 
                 bspline = bspline_new_coeffs(bspline, ft_label, one_redist,
-                                             class_outs, [in_shape, in_shape],
+                                             dataset_train,
+                                             [in_shape, in_shape],
                                              n_samples=edit_samples)
 
                 label_eqvtest_ignore.append(ft_label)
@@ -311,7 +292,6 @@ def model_create_equation(model, dataset, config, edits):
 
             # and testing
             # onehots labels
-            from torch.utils.data import RandomSampler
             rng = RandomSampler(dataset_train, generator=ca.GENERATOR)
             test_loader = DataLoader(dataset_train, generator=ca.GENERATOR,
                                      batch_size=BATCH_SIZE, sampler=rng)

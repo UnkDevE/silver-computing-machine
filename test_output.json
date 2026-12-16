@@ -677,4 +677,300 @@
             }
         ]
     }
-]
+]{
+    "ran_with_parameters": {
+        "consts": {
+            "pvalue": 0.005,
+            "equiv_bound": 0.05,
+            "batch_size": 64,
+            "dl_workers": 4
+        },
+        "run_params": {
+            "res": 225,
+            "training_rounds": 1,
+            "model": "resnet50",
+            "weights": "IMAGENET1K_V1",
+            "loss": "CrossEntropyLoss",
+            "opti": "Adam",
+            "epochs": 5,
+            "download_models": false,
+            "seed": 1234,
+            "dataset_root": "./datasets",
+            "spline_test_samples": 5,
+            "edit_spline_samples": 1
+        }
+    },
+    "ran_with_edits": {
+        "test_datasets": [
+            "Caltech101"
+        ],
+        "scipy_to_gpu_spline_acc": true,
+        "vid_output_of_pre_mertens": false,
+        "redist_edits": [
+            {
+                "dataset": "Caltech101",
+                "feature": 0,
+                "redist": 0.0
+            }
+        ]
+    }
+}{
+    "ran_with_parameters": {
+        "consts": {
+            "pvalue": 0.005,
+            "equiv_bound": 0.05,
+            "batch_size": 64,
+            "dl_workers": 4
+        },
+        "run_params": {
+            "res": 225,
+            "training_rounds": 1,
+            "model": "resnet50",
+            "weights": "IMAGENET1K_V1",
+            "loss": "CrossEntropyLoss",
+            "opti": "Adam",
+            "epochs": 5,
+            "download_models": false,
+            "seed": 1234,
+            "dataset_root": "./datasets",
+            "spline_test_samples": 5,
+            "edit_spline_samples": 1
+        }
+    },
+    "ran_with_edits": {
+        "test_datasets": [
+            "Caltech101"
+        ],
+        "scipy_to_gpu_spline_acc": true,
+        "vid_output_of_pre_mertens": false,
+        "redist_edits": [
+            {
+                "dataset": "Caltech101",
+                "feature": 0,
+                "redist": 0.0
+            }
+        ]
+    }
+}{
+    "ran_with_parameters": {
+        "consts": {
+            "pvalue": 0.005,
+            "equiv_bound": 0.05,
+            "batch_size": 64,
+            "dl_workers": 4
+        },
+        "run_params": {
+            "res": 225,
+            "training_rounds": 1,
+            "model": "resnet50",
+            "weights": "IMAGENET1K_V1",
+            "loss": "CrossEntropyLoss",
+            "opti": "Adam",
+            "epochs": 5,
+            "download_models": false,
+            "seed": 1234,
+            "dataset_root": "./datasets",
+            "spline_test_samples": 5,
+            "edit_spline_samples": 1
+        }
+    },
+    "ran_with_edits": {
+        "test_datasets": [
+            "Caltech101"
+        ],
+        "scipy_to_gpu_spline_acc": true,
+        "vid_output_of_pre_mertens": false,
+        "redist_edits": [
+            {
+                "dataset": "Caltech101",
+                "feature": 0,
+                "redist": 0.0
+            }
+        ]
+    }
+}{
+    "ran_with_parameters": {
+        "consts": {
+            "pvalue": 0.005,
+            "equiv_bound": 0.05,
+            "batch_size": 64,
+            "dl_workers": 4
+        },
+        "run_params": {
+            "res": 225,
+            "training_rounds": 1,
+            "model": "resnet50",
+            "weights": "IMAGENET1K_V1",
+            "loss": "CrossEntropyLoss",
+            "opti": "Adam",
+            "epochs": 5,
+            "download_models": false,
+            "seed": 1234,
+            "dataset_root": "./datasets",
+            "spline_test_samples": 5,
+            "edit_spline_samples": 1
+        }
+    },
+    "ran_with_edits": {
+        "test_datasets": [
+            "Caltech101"
+        ],
+        "scipy_to_gpu_spline_acc": true,
+        "vid_output_of_pre_mertens": false,
+        "redist_edits": [
+            {
+                "dataset": "Caltech101",
+                "feature": 0,
+                "redist": 0.0
+            }
+        ]
+    }
+}{
+    "ran_with_parameters": {
+        "consts": {
+            "pvalue": 0.005,
+            "equiv_bound": 0.05,
+            "batch_size": 64,
+            "dl_workers": 4
+        },
+        "run_params": {
+            "res": 225,
+            "training_rounds": 1,
+            "model": "resnet50",
+            "weights": "IMAGENET1K_V1",
+            "loss": "CrossEntropyLoss",
+            "opti": "Adam",
+            "epochs": 5,
+            "download_models": false,
+            "seed": 1234,
+            "dataset_root": "./datasets",
+            "spline_test_samples": 5,
+            "edit_spline_samples": 1
+        }
+    },
+    "ran_with_edits": {
+        "test_datasets": [
+            "Caltech101"
+        ],
+        "scipy_to_gpu_spline_acc": true,
+        "vid_output_of_pre_mertens": false,
+        "redist_edits": [
+            {
+                "dataset": "Caltech101",
+                "feature": 0,
+                "redist": 0.0
+            }
+        ]
+    }
+}{
+    "ran_with_parameters": {
+        "consts": {
+            "pvalue": 0.005,
+            "equiv_bound": 0.05,
+            "batch_size": 64,
+            "dl_workers": 4
+        },
+        "run_params": {
+            "res": 225,
+            "training_rounds": 1,
+            "model": "resnet50",
+            "weights": "IMAGENET1K_V1",
+            "loss": "CrossEntropyLoss",
+            "opti": "Adam",
+            "epochs": 5,
+            "download_models": false,
+            "seed": 1234,
+            "dataset_root": "./datasets",
+            "spline_test_samples": 5,
+            "edit_spline_samples": 5
+        }
+    },
+    "ran_with_edits": {
+        "test_datasets": [
+            "Caltech101"
+        ],
+        "scipy_to_gpu_spline_acc": true,
+        "vid_output_of_pre_mertens": false,
+        "redist_edits": [
+            {
+                "dataset": "Caltech101",
+                "feature": 0,
+                "redist": 0.0
+            }
+        ]
+    }
+}{
+    "ran_with_parameters": {
+        "consts": {
+            "pvalue": 0.005,
+            "equiv_bound": 0.05,
+            "batch_size": 64,
+            "dl_workers": 4
+        },
+        "run_params": {
+            "res": 225,
+            "training_rounds": 1,
+            "model": "resnet50",
+            "weights": "IMAGENET1K_V1",
+            "loss": "CrossEntropyLoss",
+            "opti": "Adam",
+            "epochs": 5,
+            "download_models": false,
+            "seed": 1234,
+            "dataset_root": "./datasets",
+            "spline_test_samples": 5,
+            "edit_spline_samples": 5
+        }
+    },
+    "ran_with_edits": {
+        "test_datasets": [
+            "Caltech101"
+        ],
+        "scipy_to_gpu_spline_acc": true,
+        "vid_output_of_pre_mertens": false,
+        "redist_edits": [
+            {
+                "dataset": "Caltech101",
+                "feature": 0,
+                "redist": 0.0
+            }
+        ]
+    }
+}{
+    "ran_with_parameters": {
+        "consts": {
+            "pvalue": 0.005,
+            "equiv_bound": 0.05,
+            "batch_size": 64,
+            "dl_workers": 4
+        },
+        "run_params": {
+            "res": 225,
+            "training_rounds": 1,
+            "model": "resnet50",
+            "weights": "IMAGENET1K_V1",
+            "loss": "CrossEntropyLoss",
+            "opti": "Adam",
+            "epochs": 5,
+            "download_models": false,
+            "seed": 1234,
+            "dataset_root": "./datasets",
+            "spline_test_samples": 5,
+            "edit_spline_samples": 5
+        }
+    },
+    "ran_with_edits": {
+        "test_datasets": [
+            "Caltech101"
+        ],
+        "scipy_to_gpu_spline_acc": true,
+        "vid_output_of_pre_mertens": false,
+        "redist_edits": [
+            {
+                "dataset": "Caltech101",
+                "feature": 0,
+                "redist": 0.0
+            }
+        ]
+    }
+}

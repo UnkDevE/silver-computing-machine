@@ -276,7 +276,8 @@ def pointmatrix(uniq_knots, x, partial_spline, device=ca.TORCH_DEVICE):
 
     divsor = x.shape[2] // sq_shape
     batch = buckets[0].shape[0]
-
+    ker_shape = kernels[0][ker_mask[0]].shape
+    root = int(math.sqrt(ker_shape[0]))
     # using torch repeat to tile
     # cumsum here otherwise mem goes too big
     out = torch.zeros_like(x).to(torch.float32)
@@ -284,12 +285,11 @@ def pointmatrix(uniq_knots, x, partial_spline, device=ca.TORCH_DEVICE):
     for nm in range(n_buckets - 1):
         mask = torch.where(buckets == nm, 1., 0.).squeeze()
         k_ma = sum([kernels[nm][ker_mask[n]] for n in range(sq_shape)])
-        root = int(math.sqrt(k_ma.shape[0]))
         k_ma = k_ma.tile(batch, divsor, divsor)
         k_ma = k_ma.reshape(root, batch, root,
                             *k_ma.shape[1:]).squeeze()
 
-        out += torch.sum(k_ma * mask * x, 0, 1)
+        out += torch.sum(k_ma * mask * x, [0, 1])
 
     return out
 
@@ -324,7 +324,7 @@ def find_coeff_knot_lookup(uniq_knots, x, partial_spline,
     divsor = x.shape[2] // sq_shape
     batch = buckets[0].shape[0]
     ker_shape = kernels[0][ker_mask[0]].shape
-    root = int(math.sqrt(ker_shape.shape[0]))
+    root = int(math.sqrt(ker_shape[0]))
     # pre compute tiling index
     idx_ma = torch.arange(product(ker_shape)).reshape(*ker_shape) + 1
     # arange is on cpu
