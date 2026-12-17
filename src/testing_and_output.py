@@ -61,14 +61,12 @@ def shifts(x, start):
     return np.array(y)
 
 
+@torch.compile()
 def test_spline(bspline, dataset, samples, pval=0.005, equiv_bound=0.05,
                 batch_size=64,):
 
     mask = mt.HDRMaskTransform(device='cpu')
     fast_evaluator = v2.Compose([bspline['cpu'], mask])
-
-    # cheat to get class_to_idx as there is no standard of getting labels
-
 
     slow_evaluator = bspline['scipy']
     sampler = RandomSampler(dataset,
@@ -154,6 +152,7 @@ def product(xs):
     return out
 
 
+@torch.compile()
 def bspline_new_coeffs(bspline, feature, redist, dataset,
                        in_shape, n_samples=1):
 
@@ -173,12 +172,12 @@ def bspline_new_coeffs(bspline, feature, redist, dataset,
     fast_evaluator = v2.Compose([bspline['cpu'], mask])
 
     for img, k in loader:
-        x = fast_evaluator(img)
-        x = x.to(ca.TORCH_DEVICE, non_blocking=True)
-        to_mask = tr.find_coeff_knot_lookup(bspline['gpu'].uniq_knots, x,
-                                            bspline['gpu'].coeffs)
-
-        bspline['gpu'].coeffs[to_mask] *= redist
+        batch = fast_evaluator(img)
+        batch = batch.to(ca.TORCH_DEVICE, non_blocking=True)
+        for x in batch:
+            to_mask = tr.find_coeff_knot_lookup(bspline['gpu'].uniq_knots, x,
+                                                bspline['gpu'].coeffs)
+            bspline['gpu'].coeffs[to_mask] *= redist
 
     return bspline
 

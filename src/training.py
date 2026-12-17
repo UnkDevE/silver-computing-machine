@@ -300,7 +300,7 @@ def find_coeff_knot_lookup(uniq_knots, x, partial_spline,
                            device=ca.TORCH_DEVICE):
     buckets = torch.bucketize(x.contiguous(),
                               uniq_knots,
-                              right=True)
+                              right=True).squeeze()
     # here is the changing line
     coeffs_in_bins = partial_spline.reshape(len(uniq_knots), -1)
 
@@ -330,14 +330,14 @@ def find_coeff_knot_lookup(uniq_knots, x, partial_spline,
     # arange is on cpu
     idx_ma = idx_ma.to(device)
     idx_ma = idx_ma.tile(batch, divsor, divsor)
-    idx_ma = idx_ma.reshape(-1, root, batch, root,
-                            *idx_ma.shape[2:]).squeeze()
+    idx_ma = idx_ma.reshape(root, batch, root,
+                            *idx_ma.shape[1:]).squeeze()
 
     for nm in range(n_buckets - 1):
         mask = torch.where(buckets == nm, 1., 0.).squeeze()
-        k_ma = torch.stack([kernels[nm][ker_mask[n]] for n in range(sq_shape)])
+        k_ma = sum([kernels[nm][ker_mask[n]] for n in range(sq_shape)])
         tiler = k_ma.tile(batch, divsor, divsor)
-        tiler = tiler.reshape(-1, root, batch, root, *tiler.shape[2:]
+        tiler = tiler.reshape(root, batch, root, *tiler.shape[1:]
                               ).squeeze()
         sup_out = tiler * mask
 
@@ -346,6 +346,7 @@ def find_coeff_knot_lookup(uniq_knots, x, partial_spline,
             out[n % out_len] += torch.sum(sup_wh[sup_wh != 0], 0)
 
     out = out.reshape(*partial_spline.shape)
+    out = out >= 1.
     return out
 
 
