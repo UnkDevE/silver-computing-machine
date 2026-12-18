@@ -19,7 +19,6 @@ dependencies = [
     "oct2py",
     "ffmpeg-python",
     "toml",
-    "traceml-ai",
 ]
 
 

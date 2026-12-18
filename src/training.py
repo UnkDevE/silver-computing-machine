@@ -31,6 +31,7 @@ from torch.utils.data import DataLoader
 import torch.linalg as t_linalg
 from torch.utils.data import random_split, default_collate
 from torchvision.transforms import v2
+from torch.profiler import profile, record_function, ProfilerActivity, schedule
 
 import scipy.linalg as linalg
 
@@ -66,9 +67,6 @@ def epoch(model, spline, runcfg, train, test, save_vid=False,
 
     epochs = runcfg['epochs']
     profiler = runcfg['profiler']
-    import traceml_ai as traceml
-    if profiler:
-        traceml.init(mode="auto")
 
     # init writer loss and opt
     loss_fn = get_class("torch.nn", runcfg["loss"])()
@@ -84,75 +82,68 @@ def epoch(model, spline, runcfg, train, test, save_vid=False,
         # Here, we use enumerate(train) instead of
         # iter(train) so that we can track the batch
         # index and do some intra-epoch reporting
-        if profiler:
-            for i, data in enumerate(train):
-                with traceml.trace_step(model):
-                    # Every data instance is an input + label pair
-                    if len(data) < 2:
-                        continue
+        for i, data in enumerate(train):
+            # Every data instance is an input + label pair
+            if len(data) < 2:
+                continue
 
-                    inputs, labels = data
-                    inputs = inputs.to(ca.TORCH_DEVICE, non_blocking=True)
-                    labels = labels.to(ca.TORCH_DEVICE, non_blocking=True)
-                    inputs = fast_evaluator(inputs)
+            inputs, labels = data
+            inputs = inputs.to(ca.TORCH_DEVICE, non_blocking=True)
+            labels = labels.to(ca.TORCH_DEVICE, non_blocking=True)
+            inputs = fast_evaluator(inputs)
 
-                    # Zero your gradients for every batch!
-                    opt.zero_grad()
+            # Zero your gradients for every batch!
+            opt.zero_grad()
 
-                    # Make predictions for this batch
-                    outputs = model(inputs)
+            # Make predictions for this batch
+            outputs = model(inputs)
 
-                    # Compute the loss and its gradients
-                    loss = loss_fn(outputs, labels)
-                    loss.backward()
+            # Compute the loss and its gradients
+            loss = loss_fn(outputs, labels)
+            loss.backward()
 
-                    # Adjust learning weights
-                    opt.step()
+            # Adjust learning weights
+            opt.step()
 
-                    # Gather data and report
-                    running_loss += loss.item()
-                    if i % BATCH_SIZE == (BATCH_SIZE - 1):
-                        last_loss = running_loss / BATCH_SIZE  # loss per batch
-                        print('  batch {} loss: {}'.format(i + 1, last_loss))
-                        running_loss = 0.
+            # Gather data and report
+            running_loss += loss.item()
+            if i % BATCH_SIZE == (BATCH_SIZE - 1):
+                last_loss = running_loss / BATCH_SIZE  # loss per batch
+                print('  batch {} loss: {}'.format(i + 1, last_loss))
+                running_loss = 0.
+
+        return last_loss
+
+    # utility function for running the profiler
+    def run_profiler(epoch_number,
+                     profile_memory=False, device=ca.TORCH_DEVICE):
+        activities = [ProfilerActivity.CPU, ProfilerActivity.CUDA]
+
+        with profile(activities=activities, record_shapes=False,
+                     profile_memory=profile_memory) as prof:
+            with record_function("training"):
+                ret = train_one_epoch(epoch_number)
+
+        if profile_memory is False:
+            print(prof.key_averages().table(sort_by="cuda_time_total",
+                                            row_limit=10))
         else:
-            for i, data in enumerate(train):
-                # Every data instance is an input + label pair
-                if len(data) < 2:
-                    continue
+            print(prof.key_averages().table(sort_by="self_cpu_memory_usage",
+                                            row_limit=10))
 
-                inputs, labels = data
-                inputs = inputs.to(ca.TORCH_DEVICE, non_blocking=True)
-                labels = labels.to(ca.TORCH_DEVICE, non_blocking=True)
-                inputs = fast_evaluator(inputs)
-
-                # Zero your gradients for every batch!
-                opt.zero_grad()
-
-                # Make predictions for this batch
-                outputs = model(inputs)
-
-                # Compute the loss and its gradients
-                loss = loss_fn(outputs, labels)
-                loss.backward()
-
-                # Adjust learning weights
-                opt.step()
-
-                # Gather data and report
-                running_loss += loss.item()
-                if i % BATCH_SIZE == (BATCH_SIZE - 1):
-                    last_loss = running_loss / BATCH_SIZE  # loss per batch
-                    print('  batch {} loss: {}'.format(i + 1, last_loss))
-                    running_loss = 0.
-    return last_loss
+        return ret
 
     for epoch_number, epoch in enumerate(range(epochs)):
         print('EPOCH {}:'.format(epoch_number))
 
         # Make sure gradient tracking is on, and do a pass over the data
         model.train(True)
-        avg_loss = train_one_epoch(epoch_number)
+        avg_loss = None
+        if profiler:
+            avg_loss = run_profiler(epoch_number,
+                                    profile_memory=runcfg["profile_memory"])
+        else:
+            avg_loss = train_one_epoch(epoch_number)
 
         running_vloss = 0.0
         # Set the model to evaluation mode, disabling dropout and

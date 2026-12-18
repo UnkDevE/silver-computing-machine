@@ -202,30 +202,21 @@ def tester(dataset_train, model, test_model, label_eqvtest_ignore, redist,
     for data, actual in test_loader:
         data = data.float().to(ca.TORCH_DEVICE, non_blocking=True)
         actual = actual.float().cpu().detach().numpy()
-        ctrl = model(data).cpu().detach().numpy()
-        test = test_model(data).cpu().detach(
-            ).numpy()
-        ctrl_t = stats.chisquare(ctrl, f_exp=actual, axis=0)
-        test_t = stats.chisqure(test, f_exp=actual, axis=0)
-        tvsctrl = stats.chisquare(test, f_exp=ctrl, axis=0)
-
-        # ctrl_t = stats.combine_pvalues(ctrl, method="pearson")
-        # test_t = stats.combine_pvalues(test, method="pearson")
-        # tvsctrl = stats.combine_pvalues(tvsctrl, method="pearson")
-
+        ctrl = model(data).squeeze().softmax(0).cpu().detach().numpy()
+        test = test_model(data).squeeze().softmax(0).cpu().detach().numpy()
         if any([np.argmax(actual) != label for label in
-                label_eqvtest_ignore]):
-            ctrls.append(ctrl_t)
-            tests.append(test_t)
-            actuals.append(tvsctrl)
+                label_eqvtest_ignore]) or label_eqvtest_ignore == []:
+            ctrls.append(ctrl)
+            tests.append(test)
+            actuals.append(actual)
         else:
-            e_ctrls.append(ctrl_t)
-            e_tests.append(test_t)
-            e_actuals.append(tvsctrl)
+            e_ctrls.append(ctrl)
+            e_tests.append(test)
+            e_actuals.append(actual)
 
-    ctrl = stats.combine_pvalues(ctrls, method="pearson")
-    test = stats.combine_pvalues(tests, method="pearson")
-    actual = stats.combine_pvalues(actuals, method="pearson")
+    ctrl = stats.chi2_contingency([ctrl, actual])
+    test = stats.chi2_contingency([test, actual])
+    actual = stats.chi2_contingency([test, ctrl])
 
     print("EVAL VS ACT EQUIV:")
     print('{}'.format(ctrl))
@@ -245,9 +236,9 @@ def tester(dataset_train, model, test_model, label_eqvtest_ignore, redist,
         }
 
     if label_eqvtest_ignore != []:
-        e_ctrl = stats.combine_pvalues(e_ctrls, method="pearson")
-        e_test = stats.combine_pvalues(e_tests, method="pearson")
-        e_actual = stats.combine_pvalues(e_actuals, method="pearson")
+        e_ctrl = stats.chi2_contingency([e_ctrls, e_actuals])
+        e_test = stats.chi2_contingency([e_tests, e_actuals])
+        e_actual = stats.chi2_contingency([e_tests, e_ctrls])
 
         print("EDIT EVAL VS ACT EQUIV:")
         print('{}'.format(e_ctrl))
@@ -256,9 +247,6 @@ def tester(dataset_train, model, test_model, label_eqvtest_ignore, redist,
         print("EDIT TEST VS CTRL DIFF EQUIV")
         print('{}'.format(e_actual))
 
-        test_dict['edit_act_vs_equiv_pvals'] = e_ctrls
-        test_dict['edit_test_vs_act_pvals'] = e_tests
-        test_dict['edit_test_vs_ctrl_pvals'] = e_actuals
         test_dict['comb_edit_act_vs_equiv_pvals_pearson'] = e_ctrl
         test_dict['comb_edit_test_vs_act_pvals_pearson'] = e_test
         test_dict['comb_edit_test_vs_ctrl_pvals_pearson'] = e_actual
@@ -268,6 +256,8 @@ def tester(dataset_train, model, test_model, label_eqvtest_ignore, redist,
                 ]
 
     tests.append(test_dict)
+
+    return tests
 
 
 def model_create_equation(model, dataset, config, edits):
@@ -294,39 +284,40 @@ def model_create_equation(model, dataset, config, edits):
     dataset_train = dataset(root, transform=v2.Compose(base_transform),
                             target_transform=tr.ClassLabelWrapper())
     tests = []
-    if model is not None and not use_saved:
-        # works for IMAGENET MODEL ONLY
+    if model is not None:
+        if not use_saved:
+            # works for IMAGENET MODEL ONLY
+            # calculate fft + shape
+            layers = []
 
-        # calculate fft + shape
-        layers = []
+            # if no activation assume linear
+            activations = get_activations(model)
 
-        # if no activation assume linear
-        activations = get_activations(model)
+            # extract correct input size
+            shapes = [[in_shape, in_shape]]
 
-        # extract correct input size
-        shapes = [[in_shape, in_shape]]
+            # main wb extraction loop
+            from itertools import batched
+            for [[weights, biases], act] in zip(batched(model.parameters(), 2),
+                                                activations):
 
-        # main wb extraction loop
-        from itertools import batched
-        for [[weights, biases], act] in zip(batched(model.parameters(), 2),
-                                            activations):
+                shapes.append([weights.size(), biases.size()])
+                # make a copy of weights and biases to work off of
+                layers.append([np.copy(weights.cpu().detach().numpy()),
+                               np.copy(biases.cpu().detach().numpy()),
+                               act, shapes[-1]])
 
-            shapes.append([weights.size(), biases.size()])
-            # make a copy of weights and biases to work off of
-            layers.append([np.copy(weights.cpu().detach().numpy()),
-                           np.copy(biases.cpu().detach().numpy()),
-                           act, shapes[-1]])
+            [sheaf, sols, outward, sort_avg] = ca.graph_model(
+                model,
+                shapes,
+                layers)
 
-        [sheaf, sols, outward, sort_avg] = ca.graph_model(
-            model,
-            shapes,
-            layers)
+            bspline = tr.make_spline(sols[-1])
 
         # set a label for equiv testing to ignore if edits go through
-        label_eqvtest_ignore = []
         redist = []
+        label_eqvtest_ignore = []
 
-        bspline = tr.make_spline(sols[-1])
         ds_name = config["ds_name"][-1]
         ds_edits = [e for e in edits["redist_edits"]
                     if ds_name == e["dataset"]]
@@ -344,14 +335,15 @@ def model_create_equation(model, dataset, config, edits):
             for featdict in ds_edits:
                 ft_label = featdict["feature"]
                 one_redist = featdict["redist"]
-                print("REDISTRIBUTING FEATURE {} WITH MUL {} ON {}".format(
-                    ft_label, one_redist, ds_name))
+                if not use_saved:
+                    print("REDISTRIBUTING FEATURE {} WITH MUL {} ON {}".format(
+                        ft_label, one_redist, ds_name))
 
-                bspline = bspline_new_coeffs(bspline, ft_label, one_redist,
-                                             dataset_train,
-                                             [in_shape, in_shape],
-                                             n_samples=edit_samples,
-                                             batch_size=BATCH_SIZE)
+                    bspline = bspline_new_coeffs(bspline, ft_label, one_redist,
+                                                 dataset_train,
+                                                 [in_shape, in_shape],
+                                                 n_samples=edit_samples,
+                                                 batch_size=BATCH_SIZE)
 
                 label_eqvtest_ignore.append(ft_label)
                 redist.append(one_redist)
@@ -387,8 +379,8 @@ def model_create_equation(model, dataset, config, edits):
             test_model.load_state_dict(
                     torch.load(saved_filename+".pt", weights_only=True))
 
-        tester(dataset_train, model, test_model, label_eqvtest_ignore, redist,
-               batch_size=BATCH_SIZE)
+        tests = tester(dataset_train, model, test_model, label_eqvtest_ignore,
+                       redist, batch_size=BATCH_SIZE)
 
         model.to('cpu')
         test_model.to('cpu')
@@ -436,6 +428,7 @@ def model_test_batch(configs, edits, list_ds=False):
                                                         len(ds(root))))
                 model = get_model(runcfgs["model"],
                                   weights=runcfgs["weights"])
+
                 model.to(ca.TORCH_DEVICE)
                 model.eval()
                 test = None

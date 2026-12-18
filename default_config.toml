@@ -25,4 +25,7 @@ spline_test_samples = 5 # samples for testing spline accuracy
 # this is quite accurate already however, and only 1 sample is needed usually
 edit_spline_samples = 1  
 saved_model_filename = "test_model_weights_saved"
+# a naive profiling of pytorch training rounds
 profiler = false
+# profiling memory uses copious amounts of RAM
+profile_memory = false
