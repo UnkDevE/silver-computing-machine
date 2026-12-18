@@ -8,6 +8,8 @@ scipy_to_gpu_spline_acc = false
 # this outputs a video of each feature is clunky and uses ffmpeg hasn't been
 # tested for a long time needs work.
 vid_output_of_pre_mertens = false 
+# use saved model from pytorch fails silently if no model is in filesystem
+use_saved_models = false 
 
 # these are the edits that change the weights of the model to test for
 # whether you can remove parts of the model without losing equivalence from

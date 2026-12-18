@@ -183,17 +183,106 @@ def bspline_new_coeffs(bspline, feature, redist, dataset,
     return bspline
 
 
+def tester(dataset_train, model, test_model, label_eqvtest_ignore, redist,
+           batch_size=64):
+    # and testing
+    # onehots labels
+    rng = RandomSampler(dataset_train, generator=ca.GENERATOR)
+    test_loader = DataLoader(dataset_train, generator=ca.GENERATOR,
+                             batch_size=batch_size, sampler=rng)
+
+    # safety code so no training happens
+    model.eval()
+    test_model.eval()
+
+    print("TESTING...")
+    ctrls, tests, actuals = [[], [], []]
+    e_ctrls, e_tests, e_actuals = [[], [], []]
+
+    for data, actual in test_loader:
+        data = data.float().to(ca.TORCH_DEVICE, non_blocking=True)
+        actual = actual.float().cpu().detach().numpy()
+        ctrl = model(data).cpu().detach().numpy()
+        test = test_model(data).cpu().detach(
+            ).numpy()
+        ctrl_t = stats.chisquare(ctrl, f_exp=actual, axis=0)
+        test_t = stats.chisqure(test, f_exp=actual, axis=0)
+        tvsctrl = stats.chisquare(test, f_exp=ctrl, axis=0)
+
+        # ctrl_t = stats.combine_pvalues(ctrl, method="pearson")
+        # test_t = stats.combine_pvalues(test, method="pearson")
+        # tvsctrl = stats.combine_pvalues(tvsctrl, method="pearson")
+
+        if any([np.argmax(actual) != label for label in
+                label_eqvtest_ignore]):
+            ctrls.append(ctrl_t)
+            tests.append(test_t)
+            actuals.append(tvsctrl)
+        else:
+            e_ctrls.append(ctrl_t)
+            e_tests.append(test_t)
+            e_actuals.append(tvsctrl)
+
+    ctrl = stats.combine_pvalues(ctrls, method="pearson")
+    test = stats.combine_pvalues(tests, method="pearson")
+    actual = stats.combine_pvalues(actuals, method="pearson")
+
+    print("EVAL VS ACT EQUIV:")
+    print('{}'.format(ctrl))
+    print("TEST VS ACT EQUIV:")
+    print('{}'.format(test))
+    print("TEST VS CTRL DIFF EQUIV:")
+    print('{}'.format(actual))
+
+    test_dict = {
+                'eval_vs_actual_pvals': '{}'.format(ctrls),
+                'test_vs_actuals_pvals': '{}'.format(tests),
+                'test_vs_ctrl_pvals': '{}'.format(actuals),
+                'comb_eval_vs_actual_pvals_pearson': '{}'.format(ctrl),
+                'comb_test_vs_actual_pvals_pearson': '{}'.format(test),
+                'comb_test_vs_ctrl_pvals_pearson': '{}'.format(actual),
+                'random_seed': int(torch.initial_seed())
+        }
+
+    if label_eqvtest_ignore != []:
+        e_ctrl = stats.combine_pvalues(e_ctrls, method="pearson")
+        e_test = stats.combine_pvalues(e_tests, method="pearson")
+        e_actual = stats.combine_pvalues(e_actuals, method="pearson")
+
+        print("EDIT EVAL VS ACT EQUIV:")
+        print('{}'.format(e_ctrl))
+        print("EDIT TEST VS ACT EQUIV")
+        print('{}'.format(e_test))
+        print("EDIT TEST VS CTRL DIFF EQUIV")
+        print('{}'.format(e_actual))
+
+        test_dict['edit_act_vs_equiv_pvals'] = e_ctrls
+        test_dict['edit_test_vs_act_pvals'] = e_tests
+        test_dict['edit_test_vs_ctrl_pvals'] = e_actuals
+        test_dict['comb_edit_act_vs_equiv_pvals_pearson'] = e_ctrl
+        test_dict['comb_edit_test_vs_act_pvals_pearson'] = e_test
+        test_dict['comb_edit_test_vs_ctrl_pvals_pearson'] = e_actual
+        test_dict['redist_amounts'] = [
+                {"feature": a, "redist": b} for (a, b)
+                in zip(label_eqvtest_ignore, redist)
+                ]
+
+    tests.append(test_dict)
+
+
 def model_create_equation(model, dataset, config, edits):
     runcfg = config["run_params"]
     root = runcfg["dataset_root"]
     in_shape = runcfg["res"]
-    test_rounds = runcfg["training_rounds"]
+    train_rounds = runcfg["training_rounds"]
     spline_samples = runcfg["spline_test_samples"]
     edit_samples = runcfg["edit_spline_samples"]
+    saved_filename = runcfg["model_save_filename"]
 
     PVALUE = config["consts"]["pvalue"]
     EQUIVALENCE_BOUND = config["consts"]["equiv_bound"]
     BATCH_SIZE = config["consts"]["batch_size"]
+    use_saved = edits["use_saved_models"]
 
     # check optional args
     # create prerequisites
@@ -206,7 +295,7 @@ def model_create_equation(model, dataset, config, edits):
     dataset_train = dataset(root, transform=v2.Compose(base_transform),
                             target_transform=tr.ClassLabelWrapper())
     tests = []
-    if model is not None:
+    if model is not None and not use_saved:
         # works for IMAGENET MODEL ONLY
 
         # calculate fft + shape
@@ -270,16 +359,11 @@ def model_create_equation(model, dataset, config, edits):
         else:
             bspline = tr.make_spline(sols[-1])
 
-        for i in range(test_rounds):
-            # should we wipe the model every i in TRAIN_SIZE or le
-            # plot_test(control, test, shapes[-1],
-            #           "{name}-out-epoch-{i}.png".format(name="".join(names),
-            #                                            i=i))
+        from copy import deepcopy
+        # MUST use deepcopy here otherwise model is used twice
+        test_model = deepcopy(model)
 
-            from copy import deepcopy
-            # MUST use deepcopy here otherwise model is used twice
-            test_model = deepcopy(model)
-
+        if not use_saved:
             # using sols[0] shape as a template for input
             # this would be input, output shape of neural
             # nets e.g. 784,10 for mnist
@@ -288,98 +372,33 @@ def model_create_equation(model, dataset, config, edits):
             # keep bspline in scope to allow for editing
             test_model = tr.interpolate_model_train(test_model,
                                                     dataset_train,
-                                                    i, bspline['gpu'],
-                                                    runcfg, save_vid=vidout_yn)
+                                                    train_rounds,
+                                                    bspline['gpu'],
+                                                    runcfg,
+                                                    save_vid=vidout_yn)
 
-            # and testing
-            # onehots labels
-            rng = RandomSampler(dataset_train, generator=ca.GENERATOR)
-            test_loader = DataLoader(dataset_train, generator=ca.GENERATOR,
-                                     batch_size=BATCH_SIZE, sampler=rng)
+            import toml
+            with open("model_test_saved.toml", "w+") as f:
+                toml.dump(edits, f)
 
-            # safety code so no training happens
-            model.eval()
-            test_model.eval()
+            with open("model_config_saved.toml", "w+") as f:
+                toml.dump(config, f)
 
-            print("TESTING...")
-            ctrls, tests, actuals = [[], [], []]
-            e_ctrls, e_tests, e_actuals = [[], [], []]
+            test_model.save(model.state_dict(), saved_filename+".pt")
+        else:
+            test_model.load_state_dict(
+                    torch.load(saved_filename+".pt", weights_only=True))
 
-            for data, actual in test_loader:
-                data = data.float().to(ca.TORCH_DEVICE, non_blocking=True)
-                actual = actual.float().cpu().detach().numpy()
-                ctrl = model(data).cpu().detach().numpy()
-                test = test_model(data).cpu().detach(
-                    ).numpy()
-                ctrl_t = stats.chisquare(ctrl, f_exp=actual, axis=0)
-                test_t = stats.chisqure(test, f_exp=actual, axis=0)
-                tvsctrl = stats.chisquare(test, f_exp=ctrl, axis=0)
+        tester(dataset_train, model, test_model, label_eqvtest_ignore, redist,
+               batch_size=BATCH_SIZE)
 
-                # ctrl_t = stats.combine_pvalues(ctrl, method="pearson")
-                # test_t = stats.combine_pvalues(test, method="pearson")
-                # tvsctrl = stats.combine_pvalues(tvsctrl, method="pearson")
-
-                if any([np.argmax(actual) != label for label in
-                        label_eqvtest_ignore]):
-                    ctrls.append(ctrl_t)
-                    tests.append(test_t)
-                    actuals.append(tvsctrl)
-                else:
-                    e_ctrls.append(ctrl_t)
-                    e_tests.append(test_t)
-                    e_actuals.append(tvsctrl)
-
-            ctrl = stats.combine_pvalues(ctrls, method="pearson")
-            test = stats.combine_pvalues(tests, method="pearson")
-            actual = stats.combine_pvalues(actuals, method="pearson")
-
-            print("EVAL VS ACT EQUIV:")
-            print('{}'.format(ctrl))
-            print("TEST VS ACT EQUIV:")
-            print('{}'.format(test))
-            print("TEST VS CTRL DIFF EQUIV:")
-            print('{}'.format(actual))
-
-            test_dict = {
-                        'eval_vs_actual_pvals': '{}'.format(ctrls),
-                        'test_vs_actuals_pvals': '{}'.format(tests),
-                        'test_vs_ctrl_pvals': '{}'.format(actuals),
-                        'comb_eval_vs_actual_pvals_pearson': '{}'.format(ctrl),
-                        'comb_test_vs_actual_pvals_pearson': '{}'.format(test),
-                        'comb_test_vs_ctrl_pvals_pearson': '{}'.format(actual),
-                        'random_seed': int(torch.initial_seed())
-                }
-
-            if label_eqvtest_ignore != []:
-                e_ctrl = stats.combine_pvalues(e_ctrls, method="pearson")
-                e_test = stats.combine_pvalues(e_tests, method="pearson")
-                e_actual = stats.combine_pvalues(e_actuals, method="pearson")
-
-                print("EDIT EVAL VS ACT EQUIV:")
-                print('{}'.format(e_ctrl))
-                print("EDIT TEST VS ACT EQUIV")
-                print('{}'.format(e_test))
-                print("EDIT TEST VS CTRL DIFF EQUIV")
-                print('{}'.format(e_actual))
-
-                test_dict['edit_act_vs_equiv_pvals'] = e_ctrls
-                test_dict['edit_test_vs_act_pvals'] = e_tests
-                test_dict['edit_test_vs_ctrl_pvals'] = e_actuals
-                test_dict['comb_edit_act_vs_equiv_pvals_pearson'] = e_ctrl
-                test_dict['comb_edit_test_vs_act_pvals_pearson'] = e_test
-                test_dict['comb_edit_test_vs_ctrl_pvals_pearson'] = e_actual
-                test_dict['redist_amounts'] = [
-                        {"feature": a, "redist": b} for (a, b)
-                        in zip(label_eqvtest_ignore, redist)
-                        ]
-
-            tests.append(test_dict)
-            # clean up
-            model.to('cpu')
-            del model
-            import gc
-            gc.collect()
-            torch.cuda.empty_cache()
+        model.to('cpu')
+        test_model.to('cpu')
+        del model
+        del test_model
+        import gc
+        gc.collect()
+        torch.cuda.empty_cache()
 
         return tests
 
