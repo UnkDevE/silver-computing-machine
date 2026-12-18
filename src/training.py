@@ -30,7 +30,7 @@ import torch
 from torch.utils.data import DataLoader
 import torch.linalg as t_linalg
 from torch.utils.data import random_split, default_collate
-from torchvision.transforms.v2 import Compose
+from torchvision.transforms import v2
 
 import scipy.linalg as linalg
 
@@ -70,7 +70,8 @@ def epoch(model, spline, runcfg, train, test, save_vid=False,
     loss_fn = get_class("torch.nn", runcfg["loss"])()
     opt = get_class("torch.optim", runcfg["opti"])(model.parameters())
     best_vloss = 1_000_000.
-    experiment = Compose([spline, HDRMaskTransform(save_vid=save_vid)])
+    mask = HDRMaskTransform(save_vid=save_vid)
+    fast_evaluator = v2.Compose([spline, mask])
 
     def train_one_epoch(epoch_num):
         running_loss = 0.
@@ -87,7 +88,7 @@ def epoch(model, spline, runcfg, train, test, save_vid=False,
             inputs, labels = data
             inputs = inputs.to(ca.TORCH_DEVICE, non_blocking=True)
             labels = labels.to(ca.TORCH_DEVICE, non_blocking=True)
-            inputs = experiment(inputs)
+            inputs = fast_evaluator(inputs)
 
             # Zero your gradients for every batch!
             opt.zero_grad()
@@ -295,6 +296,7 @@ def pointmatrix(uniq_knots, x, partial_spline, device=ca.TORCH_DEVICE):
 
 
 # returns a mask for coefficients to alter
+# this has to be on GPU
 @torch.compile()
 def find_coeff_knot_lookup(uniq_knots, x, partial_spline,
                            device=ca.TORCH_DEVICE):

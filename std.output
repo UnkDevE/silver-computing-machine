@@ -1,0 +1,35 @@
+Subject: PYTHON RUN
+(null): Success
+(null): Success
+(null): Success
+(null): Success
+MANUAL SANITY CHECK RANDOM SEED IS 1234
+REPRODUCEABLE RANDOM SEED IS: 1234
+USING Caltech101 DATASET, LEN 8677
+REDISTRIBUTING FEATURE 0 WITH MUL 0.0 ON Caltech101
+Traceback (most recent call last):
+  File "/home/ethan/projects/silver-computing-machine/main.py", line 67, in <module>
+    to.model_test_batch(config, edits)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "/home/ethan/projects/silver-computing-machine/src/testing_and_output.py", line 424, in model_test_batch
+    configs["ds_name"].append(ds_name)
+          ~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/ethan/projects/silver-computing-machine/src/testing_and_output.py", line 261, in model_create_equation
+    bspline = bspline_new_coeffs(bspline, ft_label, one_redist,
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<2 lines>...
+                                 n_samples=edit_samples,
+                                 ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ethan/projects/silver-computing-machine/.venv/lib/python3.14t/site-packages/torch/_dynamo/eval_frame.py", line 1261, in compile_wrapper
+    result = fn(*args, **kwargs)
+  File "/home/ethan/projects/silver-computing-machine/src/testing_and_output.py", line 177, in bspline_new_coeffs
+    to_mask = tr.find_coeff_knot_lookup(bspline['cpu'].uniq_knots, x,
+                                        bspline['cpu'].coeffs,
+                                        device='cpu')
+  File "/home/ethan/projects/silver-computing-machine/.venv/lib/python3.14t/site-packages/torch/_dynamo/eval_frame.py", line 1261, in compile_wrapper
+    result = fn(*args, **kwargs)
+  File "/home/ethan/projects/silver-computing-machine/src/training.py", line 345, in find_coeff_knot_lookup
+    sup_wh = torch.where(idx_ma == n+1, 1., 0.) * sup_out
+             ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+KeyboardInterrupt
+DONE

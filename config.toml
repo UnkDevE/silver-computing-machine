@@ -13,7 +13,7 @@ model = "resnet50" # model architecture
 weights = "IMAGENET1K_V1" # model weights
 loss = "CrossEntropyLoss" # loss function for model
 opti = "Adam" # optimizer of model
-epochs = 5 # epochs to train test model
+epochs = 1 # epochs to train test model
 # DEPRECATED 
 # train_on_imagenet_ds = false # train on manual dataset of imagenet, untested
 # END DEPRECATED
