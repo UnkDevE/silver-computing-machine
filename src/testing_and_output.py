@@ -168,13 +168,13 @@ def bspline_new_coeffs(bspline, feature, redist, dataset,
     loader = DataLoader(dataset, batch_size=n_samples,
                         sampler=sampler)
 
-    mask = mt.HDRMaskTransform(device='cpu')
-    fast_evaluator = v2.Compose([bspline['cpu'], mask])
+    mask = mt.HDRMaskTransform()
+    fast_evaluator = v2.Compose([bspline['gpu'], mask])
 
     for img, k in loader:
+        img = img.to(ca.TORCH_DEVICE)
         batch = fast_evaluator(img)
         for x in batch:
-            x = x.to(ca.TORCH_DEVICE)
             to_mask = tr.find_coeff_knot_lookup(bspline['gpu'].uniq_knots, x,
                                                 bspline['gpu'].coeffs,
                                                 device=ca.TORCH_DEVICE)
