@@ -1,0 +1,9 @@
+test_datasets = [ "Caltech101",]
+scipy_to_gpu_spline_acc = false
+vid_output_of_pre_mertens = false
+use_saved_models = false
+[[redist_edits]]
+dataset = "Caltech101"
+feature = 0
+redist = 0.0
+

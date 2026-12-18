@@ -65,6 +65,10 @@ def epoch(model, spline, runcfg, train, test, save_vid=False,
           batch_size=BATCH_SIZE):
 
     epochs = runcfg['epochs']
+    profiler = runcfg['profiler']
+    import traceml_ai as traceml
+    if profiler:
+        traceml.init(mode="auto")
 
     # init writer loss and opt
     loss_fn = get_class("torch.nn", runcfg["loss"])()
@@ -80,37 +84,68 @@ def epoch(model, spline, runcfg, train, test, save_vid=False,
         # Here, we use enumerate(train) instead of
         # iter(train) so that we can track the batch
         # index and do some intra-epoch reporting
-        for i, data in enumerate(train):
-            # Every data instance is an input + label pair
-            if len(data) < 2:
-                continue
+        if profiler:
+            for i, data in enumerate(train):
+                with traceml.trace_step(model):
+                    # Every data instance is an input + label pair
+                    if len(data) < 2:
+                        continue
 
-            inputs, labels = data
-            inputs = inputs.to(ca.TORCH_DEVICE, non_blocking=True)
-            labels = labels.to(ca.TORCH_DEVICE, non_blocking=True)
-            inputs = fast_evaluator(inputs)
+                    inputs, labels = data
+                    inputs = inputs.to(ca.TORCH_DEVICE, non_blocking=True)
+                    labels = labels.to(ca.TORCH_DEVICE, non_blocking=True)
+                    inputs = fast_evaluator(inputs)
 
-            # Zero your gradients for every batch!
-            opt.zero_grad()
+                    # Zero your gradients for every batch!
+                    opt.zero_grad()
 
-            # Make predictions for this batch
-            outputs = model(inputs)
+                    # Make predictions for this batch
+                    outputs = model(inputs)
 
-            # Compute the loss and its gradients
-            loss = loss_fn(outputs, labels)
-            loss.backward()
+                    # Compute the loss and its gradients
+                    loss = loss_fn(outputs, labels)
+                    loss.backward()
 
-            # Adjust learning weights
-            opt.step()
+                    # Adjust learning weights
+                    opt.step()
 
-            # Gather data and report
-            running_loss += loss.item()
-            if i % BATCH_SIZE == (BATCH_SIZE - 1):
-                last_loss = running_loss / BATCH_SIZE  # loss per batch
-                print('  batch {} loss: {}'.format(i + 1, last_loss))
-                running_loss = 0.
+                    # Gather data and report
+                    running_loss += loss.item()
+                    if i % BATCH_SIZE == (BATCH_SIZE - 1):
+                        last_loss = running_loss / BATCH_SIZE  # loss per batch
+                        print('  batch {} loss: {}'.format(i + 1, last_loss))
+                        running_loss = 0.
+        else:
+            for i, data in enumerate(train):
+                # Every data instance is an input + label pair
+                if len(data) < 2:
+                    continue
 
-        return last_loss
+                inputs, labels = data
+                inputs = inputs.to(ca.TORCH_DEVICE, non_blocking=True)
+                labels = labels.to(ca.TORCH_DEVICE, non_blocking=True)
+                inputs = fast_evaluator(inputs)
+
+                # Zero your gradients for every batch!
+                opt.zero_grad()
+
+                # Make predictions for this batch
+                outputs = model(inputs)
+
+                # Compute the loss and its gradients
+                loss = loss_fn(outputs, labels)
+                loss.backward()
+
+                # Adjust learning weights
+                opt.step()
+
+                # Gather data and report
+                running_loss += loss.item()
+                if i % BATCH_SIZE == (BATCH_SIZE - 1):
+                    last_loss = running_loss / BATCH_SIZE  # loss per batch
+                    print('  batch {} loss: {}'.format(i + 1, last_loss))
+                    running_loss = 0.
+    return last_loss
 
     for epoch_number, epoch in enumerate(range(epochs)):
         print('EPOCH {}:'.format(epoch_number))
@@ -210,11 +245,10 @@ def collate_fn(batch):
 
 
 # PYTORCH CODE ONLY
-def interpolate_model_train(model, train, step, bspline, config,
+def interpolate_model_train(model, train, bspline, config,
                             save_vid=False, batch_size=BATCH_SIZE,
                             dl_workers=DL_WORKERS):
 
-    print("STEP {}".format(step))
     # setup for training loop
     # random split for training
     [train_s, test_s] = random_split(train, [0.7, 0.3], generator=ca.GENERATOR)

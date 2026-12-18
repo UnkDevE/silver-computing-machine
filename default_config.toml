@@ -8,7 +8,6 @@ dl_workers = 4  # ditto
 # for running the program
 [run_params]
 res = 225 # resolution of model to use
-training_rounds = 1 # rounds of training before testing
 model = "resnet50" # model architecture
 weights = "IMAGENET1K_V1" # model weights
 loss = "CrossEntropyLoss" # loss function for model
@@ -26,3 +25,4 @@ spline_test_samples = 5 # samples for testing spline accuracy
 # this is quite accurate already however, and only 1 sample is needed usually
 edit_spline_samples = 1  
 saved_model_filename = "test_model_weights_saved"
+profiler = false

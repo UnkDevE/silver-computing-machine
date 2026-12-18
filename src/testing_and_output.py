@@ -274,7 +274,6 @@ def model_create_equation(model, dataset, config, edits):
     runcfg = config["run_params"]
     root = runcfg["dataset_root"]
     in_shape = runcfg["res"]
-    train_rounds = runcfg["training_rounds"]
     spline_samples = runcfg["spline_test_samples"]
     edit_samples = runcfg["edit_spline_samples"]
     saved_filename = runcfg["model_save_filename"]
@@ -372,7 +371,6 @@ def model_create_equation(model, dataset, config, edits):
             # keep bspline in scope to allow for editing
             test_model = tr.interpolate_model_train(test_model,
                                                     dataset_train,
-                                                    train_rounds,
                                                     bspline['gpu'],
                                                     runcfg,
                                                     save_vid=vidout_yn)
@@ -384,7 +382,7 @@ def model_create_equation(model, dataset, config, edits):
             with open("model_config_saved.toml", "w+") as f:
                 toml.dump(config, f)
 
-            test_model.save(model.state_dict(), saved_filename+".pt")
+            torch.save(test_model.state_dict(), saved_filename+".pt")
         else:
             test_model.load_state_dict(
                     torch.load(saved_filename+".pt", weights_only=True))

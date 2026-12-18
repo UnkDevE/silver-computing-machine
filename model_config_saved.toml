@@ -1,0 +1,22 @@
+ds_name = [ "Caltech101",]
+
+[consts]
+pvalue = 0.005
+equiv_bound = 0.05
+batch_size = 64
+dl_workers = 4
+
+[run_params]
+res = 225
+training_rounds = 1
+model = "resnet50"
+weights = "IMAGENET1K_V1"
+loss = "CrossEntropyLoss"
+opti = "Adam"
+epochs = 1
+download_models = false
+seed = 1234
+dataset_root = "./datasets"
+spline_test_samples = 5
+edit_spline_samples = 5
+model_save_filename = "test_model_weights_saved"
