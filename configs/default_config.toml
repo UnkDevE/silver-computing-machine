@@ -29,3 +29,4 @@ saved_model_filename = "test_model_weights_saved"
 profiler = false
 # profiling memory uses copious amounts of RAM
 profile_memory = false
+no_optimize = true

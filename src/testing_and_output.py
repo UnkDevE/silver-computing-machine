@@ -374,6 +374,7 @@ def model_create_equation(model, dataset, config, edits):
                                                     dataset_train,
                                                     bspline['gpu'],
                                                     runcfg,
+                                                    edits,
                                                     save_vid=vidout_yn)
 
             import toml

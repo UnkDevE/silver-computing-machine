@@ -28,3 +28,4 @@ model_save_filename = "test_model_weights_saved"
 model_ctrl_save_filename = "model_weights_saved"
 profiler = false 
 profile_memory = false 
+no_optimize = true

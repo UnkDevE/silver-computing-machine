@@ -30,8 +30,9 @@ import torch
 from torch.utils.data import DataLoader
 import torch.linalg as t_linalg
 from torch.utils.data import random_split, default_collate
+from torch.utils.data import WeightedRandomSampler
 from torchvision.transforms import v2
-from torch.profiler import profile, record_function, ProfilerActivity, schedule
+from torch.profiler import profile, record_function, ProfilerActivity
 
 import scipy.linalg as linalg
 
@@ -236,9 +237,11 @@ def collate_fn(batch):
 
 
 # PYTORCH CODE ONLY
-def interpolate_model_train(model, train, bspline, config,
+def interpolate_model_train(model, train, bspline, config, edits,
                             save_vid=False, batch_size=BATCH_SIZE,
                             dl_workers=DL_WORKERS):
+
+    all_labels = config['no_optimize']
 
     # setup for training loop
     # random split for training
@@ -246,14 +249,29 @@ def interpolate_model_train(model, train, bspline, config,
 
     # collate fn None raises errors so we use default collate to force
     # collation
-    train_s = DataLoader(train_s,
-                         pin_memory=True,  # persistent_workers=True,
-                         batch_size=batch_size, num_workers=dl_workers,
-                         worker_init_fn=seed_worker, collate_fn=collate_fn)
+    if all_labels:
+        train_s = DataLoader(train_s,
+                             pin_memory=True,  # persistent_workers=True,
+                             batch_size=batch_size, num_workers=dl_workers,
+                             worker_init_fn=seed_worker, collate_fn=collate_fn)
 
-    test_s = DataLoader(test_s, pin_memory=True,  # persistent_workers=True,
-                        batch_size=batch_size, num_workers=dl_workers,
-                        worker_init_fn=seed_worker, collate_fn=collate_fn)
+        test_s = DataLoader(test_s, pin_memory=True,
+                            batch_size=batch_size, num_workers=dl_workers,
+                            worker_init_fn=seed_worker, collate_fn=collate_fn)
+    else:
+        ft_len = len(train_s[0][1])
+        use_labels = sum([np.eye(ft_len)[e["features"]]
+                          for e in edits["redist_edits"]])
+        WeightedRandomSampler(use_labels, batch_size, replacement=False,
+                              generator=ca.GENERATOR)
+        train_s = DataLoader(train_s,
+                             pin_memory=True,
+                             batch_size=batch_size, num_workers=dl_workers,
+                             worker_init_fn=seed_worker, collate_fn=collate_fn)
+
+        test_s = DataLoader(test_s, pin_memory=True,
+                            batch_size=batch_size, num_workers=dl_workers,
+                            worker_init_fn=seed_worker, collate_fn=collate_fn)
 
     # training loop
     epoch(model, bspline, config, train_s, test_s, save_vid=False,
