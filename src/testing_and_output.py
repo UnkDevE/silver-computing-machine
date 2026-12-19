@@ -204,6 +204,7 @@ def tester(dataset_train, model, test_model, label_eqvtest_ignore, redist,
         actual = actual.float().cpu().detach().numpy()
         ctrl = model(data).squeeze().softmax(0).cpu().detach().numpy()
         test = test_model(data).squeeze().softmax(0).cpu().detach().numpy()
+
         if any([np.argmax(actual) != label for label in
                 label_eqvtest_ignore]) or label_eqvtest_ignore == []:
             ctrls.append(ctrl)
@@ -214,9 +215,22 @@ def tester(dataset_train, model, test_model, label_eqvtest_ignore, redist,
             e_tests.append(test)
             e_actuals.append(actual)
 
-    ctrl = stats.chi2_contingency([ctrl, actual])
-    test = stats.chi2_contingency([test, actual])
-    actual = stats.chi2_contingency([test, ctrl])
+    # last one is never the same shape as batch
+    l_ctrl = ctrls.pop()
+    l_act = actuals.pop()
+    l_test = tests.pop()
+
+    ctrls = np.stack(ctrls, axis=1).reshape(-1, ctrls[0].shape[-1])
+    actuals = np.stack(actuals, axis=1).reshape(-1, actuals[0].shape[-1])
+    tests = np.stack(tests, axis=1).reshape(-1, tests[0].shape[-1])
+
+    ctrls = np.concat([ctrls, l_ctrl])
+    actuals = np.concat([actuals, l_act])
+    tests = np.concat([tests, l_test])
+
+    ctrl = stats.chi2_contingency([ctrls, actuals], correction=False)
+    test = stats.chi2_contingency([tests, actuals], correction=False)
+    actual = stats.chi2_contingency([tests, ctrls], correction=False)
 
     print("EVAL VS ACT EQUIV:")
     print('{}'.format(ctrl))
@@ -226,19 +240,16 @@ def tester(dataset_train, model, test_model, label_eqvtest_ignore, redist,
     print('{}'.format(actual))
 
     test_dict = {
-                'eval_vs_actual_pvals': '{}'.format(ctrls),
-                'test_vs_actuals_pvals': '{}'.format(tests),
-                'test_vs_ctrl_pvals': '{}'.format(actuals),
-                'comb_eval_vs_actual_pvals_pearson': '{}'.format(ctrl),
-                'comb_test_vs_actual_pvals_pearson': '{}'.format(test),
-                'comb_test_vs_ctrl_pvals_pearson': '{}'.format(actual),
+                'chi2_eval_vs_actual_pvals': '{}'.format(ctrl.pvalue),
+                'chi2_test_vs_actuals_pvals': '{}'.format(test.pvalue),
+                'chi2_test_vs_ctrl_pvals': '{}'.format(actual.pvalue),
                 'random_seed': int(torch.initial_seed())
         }
 
     if label_eqvtest_ignore != []:
-        e_ctrl = stats.chi2_contingency([e_ctrls, e_actuals])
-        e_test = stats.chi2_contingency([e_tests, e_actuals])
-        e_actual = stats.chi2_contingency([e_tests, e_ctrls])
+        e_ctrl = stats.chi2_contingency([e_ctrls, e_actuals], correction=False)
+        e_test = stats.chi2_contingency([e_tests, e_actuals], correction=False)
+        e_actual = stats.chi2_contingency([e_tests, e_ctrls], correction=False)
 
         print("EDIT EVAL VS ACT EQUIV:")
         print('{}'.format(e_ctrl))
@@ -247,17 +258,15 @@ def tester(dataset_train, model, test_model, label_eqvtest_ignore, redist,
         print("EDIT TEST VS CTRL DIFF EQUIV")
         print('{}'.format(e_actual))
 
-        test_dict['comb_edit_act_vs_equiv_pvals_pearson'] = e_ctrl
-        test_dict['comb_edit_test_vs_act_pvals_pearson'] = e_test
-        test_dict['comb_edit_test_vs_ctrl_pvals_pearson'] = e_actual
+        test_dict['chi2_edit_act_vs_equiv'] = str(e_ctrl.pvalue)
+        test_dict['chi2_edit_test_vs_act'] = str(e_test.pvalue)
+        test_dict['chi2_edit_test_vs_ctrl'] = str(e_actual.pvalue)
         test_dict['redist_amounts'] = [
                 {"feature": a, "redist": b} for (a, b)
                 in zip(label_eqvtest_ignore, redist)
                 ]
 
-    tests.append(test_dict)
-
-    return tests
+    return test_dict
 
 
 def model_create_equation(model, dataset, config, edits):
